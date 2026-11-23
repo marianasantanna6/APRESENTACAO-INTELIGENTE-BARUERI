@@ -18,7 +18,8 @@ from chains.research_chain import build_research_chain
 from config.settings import DEFAULT_GEMINI_MODEL, GEMINI_FALLBACK_MODELS, OUTPUT_DIR
 from services.claim_service import build_claim_evidence
 from services.presentation_service import validate_presentation
-from services.pptx_generator import criar_apresentacao
+from services.pptx_generator import criar_apresentacao, validate_pptx_file
+from services.slide_render_service import render_presentation_images
 from services.research_context import merge_research_context
 from services.sources.registry import collect_current_sources
 from services.supabase_service import search_research_memories, store_research
@@ -42,6 +43,10 @@ class ResearchGenerationError(RuntimeError):
         super().__init__(message)
 
 
+# Respostas do modelo que violam o contrato/limites recebem até 2 pedidos de correção.
+MAX_GENERATION_ATTEMPTS_PER_MODEL = 3
+
+
 class ResearchModelRateLimitError(RuntimeError):
     """O provedor recusou a geração por limite de requisições/quota."""
 
@@ -54,6 +59,13 @@ def _output_path(title: str, presentation_id: str | None = None) -> Path:
         return OUTPUT_DIR / f"{safe_id}.pptx"
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
     return OUTPUT_DIR / f"{slug}_{timestamp}.pptx"
+
+
+def _selected_ods(request_context: dict | None) -> list[int]:
+    """ODS marcadas pelo usuário no projeto (1–17), sem repetição e em ordem."""
+    project = (request_context or {}).get("projeto") or {}
+    values = project.get("ods") or []
+    return sorted({int(v) for v in values if isinstance(v, int) and 1 <= v <= 17})
 
 
 def _exception_chain(exc: Exception):
@@ -230,7 +242,8 @@ def generate_research(
         }
         apresentacao = None
         claims = []
-        for tentativa in range(2):
+        for tentativa in range(MAX_GENERATION_ATTEMPTS_PER_MODEL):
+            pode_corrigir = tentativa < MAX_GENERATION_ATTEMPTS_PER_MODEL - 1
             try:
                 resposta = call_with_retry(
                     lambda: chain.invoke(entradas),
@@ -243,7 +256,7 @@ def generate_research(
                 )
             except OutputParserException as exc:
                 ultimo_erro = exc
-                if tentativa == 0:
+                if pode_corrigir:
                     entradas["feedback_validacao"] = f"A resposta não é um JSON válido: {exc}"
                     print(f"[AVISO] O modelo {modelo} retornou JSON inválido; tentando corrigir a resposta.")
                     continue
@@ -254,11 +267,14 @@ def generate_research(
                     raise
                 ultimo_erro = exc
                 print(f"[AVISO] O modelo {modelo} falhou ao gerar a resposta ({type(exc).__name__}).")
-                if _gemini_status(exc) == 429:
-                    break
-                if not _transient_gemini_error(exc):
-                    print("[ERRO] Falha permanente do provedor/modelo; não serão feitas novas chamadas de modelo.")
+                status = _gemini_status(exc)
+                if status in {401, 403}:
+                    # Credencial inválida ou sem permissão: nenhum outro modelo funcionaria.
+                    print("[ERRO] Falha de autenticação no provedor; não serão feitas novas chamadas de modelo.")
                     return None
+                if status == 404:
+                    print(f"[AVISO] O modelo {modelo} não existe ou foi descontinuado; tentando o próximo.")
+                # 429, 5xx, tempo esgotado ou modelo indisponível: tenta o próximo modelo da lista.
                 break
 
             try:
@@ -267,7 +283,7 @@ def generate_research(
                 apresentacao = candidate
             except ValueError as exc:
                 ultimo_erro = exc
-                if tentativa == 0:
+                if pode_corrigir:
                     entradas["resposta_anterior"] = json.dumps(resposta, ensure_ascii=False)
                     entradas["feedback_validacao"] = _repair_feedback(exc)
                     print(f"[AVISO] O modelo {modelo} retornou conteúdo inválido; tentando corrigir: {exc}")
@@ -304,14 +320,29 @@ def generate_research(
                 f"{', '.join(failed_sources)}."
             )
 
+        # As ODS vêm da escolha do usuário no projeto, nunca do modelo.
+        selected_ods = _selected_ods(request_context)
+        if selected_ods:
+            apresentacao["ods"] = selected_ods
+
         try:
             caminho = criar_apresentacao(
                 apresentacao,
                 _output_path(apresentacao["titulo"], presentation_id),
             )
+            # Capa + conteúdo + encerramento (+ referências): o arquivo precisa conter todos os
+            # slides validados e nenhum elemento pode ultrapassar a área do slide.
+            validate_pptx_file(caminho, minimum_slides=len(apresentacao["slides"]))
         except (OSError, ValueError, KeyError, TypeError) as exc:
             print(f"[ERRO] A apresentação foi validada, mas não pôde ser renderizada ou salva: {exc}")
             return None
+
+        # Imagens dos slides para o modo apresentador da interface (mesmo conteúdo do PPTX).
+        rendered = render_presentation_images(caminho, caminho.with_suffix(""))
+        if not rendered.ok:
+            apresentacao["limitacoes"].append(
+                f"A pré-visualização em imagens não foi gerada: {rendered.error}."
+            )
         for limitacao in apresentacao["limitacoes"]:
             print(f"[LIMITAÇÃO] {limitacao}")
         return PresentationResult(
@@ -322,6 +353,8 @@ def generate_research(
             sources=contexto.fontes,
             claims=claims,
             source_status=source_status,
+            slide_images=rendered.images if rendered.ok else [],
+            pdf_path=rendered.pdf_path if rendered.ok else None,
         )
 
     if ultimo_erro is not None and _gemini_status(ultimo_erro) == 429:

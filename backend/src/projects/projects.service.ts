@@ -5,29 +5,75 @@ import {
   NotFoundException,
   BadGatewayException,
   InternalServerErrorException,
+  Logger,
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { normalizeText } from '../common/normalizer';
 import { CreateProjectsDto } from './dto/inputs-projects.dto';
 
+type AiPresentationFiles = {
+  buffer: Buffer;
+  slidesJson: Record<string, unknown>;
+  slideImages: Buffer[];
+  pdf: Buffer | null;
+};
+
+type StoredFile = { path: string; publicUrl: string };
+
+const AI_BASE_URL = 'http://localhost:8000';
+
+/**
+ * Bucket dos arquivos das apresentações (PPTX, imagens e PDF).
+ * SUPABASE_BUCKET_NAME é o nome antigo da variável (renomeada no commit 011a8c6)
+ * e continua aceito para .env antigos.
+ */
+function slidesBucketName(): string | undefined {
+  return (
+    process.env.SUPABASE_SLIDES_BUCKET || process.env.SUPABASE_BUCKET_NAME
+  );
+}
+
+/** Nomes das variáveis do Supabase que estão faltando no ambiente. */
+function missingSupabaseConfig(): string {
+  const missing = [
+    !process.env.SUPABASE_URL && 'SUPABASE_URL',
+    !process.env.SUPABASE_SECRET_KEY && 'SUPABASE_SECRET_KEY',
+    !slidesBucketName() && 'SUPABASE_SLIDES_BUCKET',
+  ].filter(Boolean);
+  return `Configuração do Supabase incompleta: defina ${missing.join(', ')} no .env do backend`;
+}
+const PPTX_CONTENT_TYPE =
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+
+/** Pastas do bucket de apresentações (um arquivo/pasta por apresentação, com o mesmo id). */
+const STORAGE_FOLDERS = {
+  pptx: 'PPTX',
+  json: 'JSON',
+  pdf: 'PDF',
+  images: 'imagens',
+} as const;
+
 @Injectable()
 export class ProjectsService {
+  private readonly logger = new Logger(ProjectsService.name);
+
   constructor(
     private readonly prisma: PrismaService,
   ) {}
 
   private async requestAi(
     dto: CreateProjectsDto,
-  ): Promise<{ buffer: Buffer; slidesJson: object }> {
+  ): Promise<AiPresentationFiles> {
     // Passo 1: POST /research → recebe JSON com download_url e presentation
     let researchRes: Response;
     try {
-      researchRes = await fetch('http://localhost:8000/research', {
+      researchRes = await fetch(`${AI_BASE_URL}/research`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(dto),
-        signal: AbortSignal.timeout(120_000),
+        // Inclui a conversão do PPTX em imagens (LibreOffice) feita pelo serviço de IA.
+        signal: AbortSignal.timeout(240_000),
       });
     } catch {
       throw new BadGatewayException(
@@ -44,7 +90,13 @@ export class ProjectsService {
       );
     }
 
-    let researchData: { download_url?: string; presentation_id?: string; presentation?: object };
+    let researchData: {
+      download_url?: string;
+      presentation_id?: string;
+      presentation?: Record<string, unknown>;
+      slide_images?: string[];
+      pdf_url?: string | null;
+    };
     try {
       researchData = await researchRes.json();
     } catch {
@@ -60,7 +112,7 @@ export class ProjectsService {
     }
 
     // Passo 2: GET /presentations/{id} → recebe o binário PPTX
-    const pptxUrl = `http://localhost:8000${researchData.download_url}`;
+    const pptxUrl = `${AI_BASE_URL}${researchData.download_url}`;
     let pptxRes: Response;
     try {
       pptxRes = await fetch(pptxUrl, {
@@ -100,7 +152,48 @@ export class ProjectsService {
       );
     }
 
-    return { buffer, slidesJson: researchData.presentation ?? {} };
+    // Passo 3 (opcional): imagens dos slides e PDF gerados a partir do mesmo PPTX.
+    // Se algo falhar, a apresentação segue sem pré-visualização em imagens.
+    const slideImages = await this.fetchAiFiles(
+      researchData.slide_images ?? [],
+    );
+    const [pdf] = researchData.pdf_url
+      ? await this.fetchAiFiles([researchData.pdf_url])
+      : [];
+
+    return {
+      buffer,
+      slidesJson: researchData.presentation ?? {},
+      slideImages,
+      pdf: pdf ?? null,
+    };
+  }
+
+  /** Baixa arquivos do serviço de IA; devolve lista vazia se qualquer um falhar. */
+  private async fetchAiFiles(paths: string[]): Promise<Buffer[]> {
+    const files: Buffer[] = [];
+    for (const path of paths) {
+      try {
+        const response = await fetch(`${AI_BASE_URL}${path}`, {
+          signal: AbortSignal.timeout(30_000),
+        });
+        if (!response.ok) {
+          this.logger.warn(
+            `Pré-visualização ignorada: a IA respondeu HTTP ${response.status} em ${path}`,
+          );
+          return [];
+        }
+        const file = Buffer.from(await response.arrayBuffer());
+        if (file.length === 0) return [];
+        files.push(file);
+      } catch (error) {
+        this.logger.warn(
+          `Pré-visualização ignorada: falha ao baixar ${path} da IA (${String(error)})`,
+        );
+        return [];
+      }
+    }
+    return files;
   }
 
   private async validateCreateRequest(
@@ -218,11 +311,46 @@ export class ProjectsService {
     if (!project) throw new NotFoundException('Projeto não encontrado');
     if (!project.pptx_url) throw new NotFoundException('Este projeto não possui PPTX gerado');
 
+<<<<<<< HEAD
     const buffer = await this.downloadFromSlidesBucket(project.pptx_url, 'PPTX');
+=======
+    const supabaseUrl = process.env.SUPABASE_URL?.replace(/\/+$/, '');
+    const supabaseKey = process.env.SUPABASE_SECRET_KEY;
+    const bucketName = slidesBucketName();
+
+    if (!supabaseUrl || !supabaseKey || !bucketName) {
+      throw new InternalServerErrorException(missingSupabaseConfig());
+    }
+
+    // Extrai o path relativo da URL pública: .../object/public/{bucket}/{path}
+    const publicPrefix = `/storage/v1/object/public/${encodeURIComponent(bucketName)}/`;
+    const urlObj = new URL(project.slides_url);
+    const rawPath = urlObj.pathname.includes(publicPrefix)
+      ? urlObj.pathname.slice(urlObj.pathname.indexOf(publicPrefix) + publicPrefix.length)
+      : project.slides_url.split(`${bucketName}/`).slice(1).join(`${bucketName}/`);
+
+    const response = await fetch(
+      `${supabaseUrl}/storage/v1/object/${encodeURIComponent(bucketName)}/${rawPath}`,
+      {
+        headers: {
+          apikey: supabaseKey,
+          Authorization: `Bearer ${supabaseKey}`,
+        },
+        signal: AbortSignal.timeout(60_000),
+      },
+    );
+
+    if (!response.ok) {
+      throw new BadGatewayException(`Não foi possível baixar o PPTX: HTTP ${response.status}`);
+    }
+
+    const buffer = Buffer.from(await response.arrayBuffer());
+>>>>>>> 27c2f1ab5854dd00901845de664c8786c243725e
     const safeName = (project.name ?? 'apresentacao').replace(/[^a-zA-Z0-9_\-]/g, '_').slice(0, 60);
     return { buffer, filename: `${safeName}.pptx` };
   }
 
+<<<<<<< HEAD
   private async uploadPptxToSupabase(
     pptxBuffer: Buffer,
   ): Promise<{ path: string; publicUrl: string }> {
@@ -261,6 +389,27 @@ export class ProjectsService {
     }
 
     const encodedPath = path.split('/').map(encodeURIComponent).join('/');
+=======
+  private async uploadToSupabase(
+    fileBuffer: Buffer,
+    path: string,
+    contentType: string,
+  ): Promise<StoredFile> {
+    const supabaseUrl =
+      process.env.SUPABASE_URL?.replace(/\/+$/, '');
+    const supabaseKey = process.env.SUPABASE_SECRET_KEY;
+    const bucketName = slidesBucketName();
+
+    if (!supabaseUrl || !supabaseKey || !bucketName) {
+      throw new InternalServerErrorException(missingSupabaseConfig());
+    }
+
+    const encodedPath = path
+      .split('/')
+      .map(encodeURIComponent)
+      .join('/');
+
+>>>>>>> 27c2f1ab5854dd00901845de664c8786c243725e
     const encodedBucket = encodeURIComponent(bucketName);
     let response: Response;
     try {
@@ -274,12 +423,22 @@ export class ProjectsService {
             'Content-Type': contentType,
             'x-upsert': 'false',
           },
+<<<<<<< HEAD
           body: new Uint8Array(body),
+=======
+          body: new Uint8Array(fileBuffer),
+>>>>>>> 27c2f1ab5854dd00901845de664c8786c243725e
           signal: AbortSignal.timeout(60_000),
         },
       );
     } catch {
+<<<<<<< HEAD
       throw new BadGatewayException(`Não foi possível enviar ${fileType} ao Supabase Storage`);
+=======
+      throw new BadGatewayException(
+        'Não foi possível enviar o arquivo ao Supabase Storage',
+      );
+>>>>>>> 27c2f1ab5854dd00901845de664c8786c243725e
     }
 
     if (!response.ok) {
@@ -297,12 +456,80 @@ export class ProjectsService {
     };
   }
 
+<<<<<<< HEAD
   private async deleteFromSlidesBucket(path: string): Promise<void> {
     const supabaseUrl = process.env.SUPABASE_URL?.replace(/\/+$/, '');
     const supabaseKey = process.env.SUPABASE_SECRET_KEY;
     const bucketName = process.env.SUPABASE_SLIDES_BUCKET;
     if (!supabaseUrl || !supabaseKey || !bucketName) {
       throw new InternalServerErrorException('Configuração do Supabase incompleta');
+=======
+  /**
+   * Envia o PPTX e, quando existirem, as imagens dos slides e o PDF:
+   * PPTX/{id}.pptx, imagens/{id}/slide_NN.webp e PDF/{id}.pdf.
+   */
+  private async uploadPresentationFiles(files: AiPresentationFiles): Promise<{
+    id: string;
+    pptx: StoredFile;
+    images: StoredFile[];
+    pdf: StoredFile | null;
+  }> {
+    const id = randomUUID();
+    const pptx = await this.uploadToSupabase(
+      files.buffer,
+      `${STORAGE_FOLDERS.pptx}/${id}.pptx`,
+      PPTX_CONTENT_TYPE,
+    );
+    const extra: StoredFile[] = [];
+    try {
+      const images: StoredFile[] = [];
+      for (const [index, image] of files.slideImages.entries()) {
+        const number = String(index + 1).padStart(2, '0');
+        const stored = await this.uploadToSupabase(
+          image,
+          `${STORAGE_FOLDERS.images}/${id}/slide_${number}.webp`,
+          'image/webp',
+        );
+        extra.push(stored);
+        images.push(stored);
+      }
+      let pdf: StoredFile | null = null;
+      if (files.pdf) {
+        pdf = await this.uploadToSupabase(
+          files.pdf,
+          `${STORAGE_FOLDERS.pdf}/${id}.pdf`,
+          'application/pdf',
+        );
+        extra.push(pdf);
+      }
+      return { id, pptx, images, pdf };
+    } catch (error) {
+      // A pré-visualização é complementar: remove o que subiu e segue só com o PPTX.
+      this.logger.warn(
+        `Imagens/PDF da apresentação não foram enviados ao Supabase: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+      await Promise.all(
+        extra.map((file) =>
+          this.deletePptxFromSupabase(file.path).catch(() => undefined),
+        ),
+      );
+      return { id, pptx, images: [], pdf: null };
+    }
+  }
+
+  private async deletePptxFromSupabase(
+    path: string,
+  ): Promise<void> {
+    const supabaseUrl =
+      process.env.SUPABASE_URL?.replace(/\/+$/, '');
+    const supabaseKey = process.env.SUPABASE_SECRET_KEY;
+    const bucketName = slidesBucketName();
+
+    if (!supabaseUrl || !supabaseKey || !bucketName) {
+      throw new Error(missingSupabaseConfig());
+>>>>>>> 27c2f1ab5854dd00901845de664c8786c243725e
     }
 
     const encodedPath = path.split('/').map(encodeURIComponent).join('/');
@@ -438,10 +665,37 @@ export class ProjectsService {
 
     // Temporariamente, ia_prompt não é enviado à IA.
     // O campo será enviado quando a API Python estiver atualizada.
-    const { buffer: pptxBuffer, slidesJson } = await this.requestAi(dto);
+    const aiFiles = await this.requestAi(dto);
 
+<<<<<<< HEAD
     // Envia o arquivo para o bucket público.
     const uploadedPaths: string[] = [];
+=======
+    // Envia os arquivos para o bucket público.
+    const stored = await this.uploadPresentationFiles(aiFiles);
+    const storedSlides = stored.pptx;
+    // Imagens e PDF do próprio PPTX: usados pelo modo apresentador e pela exportação em PDF.
+    const slidesJson = {
+      ...aiFiles.slidesJson,
+      imagens_slides: stored.images.map((image) => image.publicUrl),
+      pdf_url: stored.pdf?.publicUrl ?? null,
+    };
+    // Cópia do JSON da apresentação no bucket (JSON/{id}.json); o banco continua
+    // sendo a fonte usada pela interface, então uma falha aqui não interrompe a criação.
+    const storedJson = await this.uploadToSupabase(
+      Buffer.from(JSON.stringify(slidesJson, null, 2), 'utf-8'),
+      `${STORAGE_FOLDERS.json}/${stored.id}.json`,
+      'application/json',
+    ).catch((error: unknown) => {
+      this.logger.warn(
+        `JSON da apresentação não foi enviado ao Supabase: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+      return null;
+    });
+
+>>>>>>> 27c2f1ab5854dd00901845de664c8786c243725e
     try {
       const storedPptx = await this.uploadPptxToSupabase(pptxBuffer);
       uploadedPaths.push(storedPptx.path);
@@ -657,10 +911,15 @@ export class ProjectsService {
             team: lastProject.team,
             version,
             family,
+<<<<<<< HEAD
             pptx_url: storedPptx.publicUrl,
             json_url: storedJson.publicUrl,
             pdf_url: '',
             webp_url: '',
+=======
+            slides_url: storedSlides.publicUrl,
+            slides_json: slidesJson,
+>>>>>>> 27c2f1ab5854dd00901845de664c8786c243725e
             short_description: dto.short_description,
             full_description: dto.full_description,
             source: dto.source,
@@ -729,8 +988,18 @@ export class ProjectsService {
       // A persistência falhou depois do upload:
       // tenta remover o arquivo do Storage.
       await Promise.all(
+<<<<<<< HEAD
         uploadedPaths.map((path) =>
           this.deleteFromSlidesBucket(path).catch(() => undefined),
+=======
+        [
+          storedSlides,
+          ...stored.images,
+          ...(stored.pdf ? [stored.pdf] : []),
+          ...(storedJson ? [storedJson] : []),
+        ].map((file) =>
+          this.deletePptxFromSupabase(file.path).catch(() => undefined),
+>>>>>>> 27c2f1ab5854dd00901845de664c8786c243725e
         ),
       );
 
