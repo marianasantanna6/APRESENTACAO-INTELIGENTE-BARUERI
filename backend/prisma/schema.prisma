@@ -54,8 +54,10 @@ model projects {
   technologies        String[]
   implementation_date DateTime?       @map("implementation-date") @db.Date
   keywords            String[]
-  slides_url          String
-  slides_json         Json?
+  pptx_url            String
+  json_url            String
+  pdf_url             String
+  webp_url            String
   awards              awards[]
   indicators          indicators[]
   users               users           @relation(fields: [user], references: [id], onUpdate: Restrict, map: "project_user_fkey")
@@ -112,22 +114,7 @@ model users {
   status        Boolean         @default(true)
   projects      projects[]
   projects_logs projects_logs[]
-  users_logs    users_logs[]
   users_role    users_role[]
-}
-
-/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
-/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
-model users_logs {
-  id       BigInt    @id(map: "analytics_pkey") @default(autoincrement())
-  user     BigInt?
-  device   String?
-  language String?
-  start    DateTime? @db.Timestamptz(6)
-  end      DateTime? @default(now()) @db.Timestamptz(6)
-  users    users?    @relation(fields: [user], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "analytics_user_fkey")
-
-  @@map("users-logs")
 }
 
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments

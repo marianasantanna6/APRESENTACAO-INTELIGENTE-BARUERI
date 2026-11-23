@@ -210,77 +210,59 @@ export class ProjectsService {
     }
   }
 
-  async downloadPptx(id: string, userId: string): Promise<{ buffer: Buffer; filename: string }> {
-    const authenticatedUserId = BigInt(userId);
+  async downloadPptx(id: string, _userId: string): Promise<{ buffer: Buffer; filename: string }> {
     const project = await this.prisma.projects.findUnique({
       where: { id: BigInt(id) },
-      select: { slides_url: true, name: true },
+      select: { pptx_url: true, name: true },
     });
     if (!project) throw new NotFoundException('Projeto não encontrado');
-    if (!project.slides_url) throw new NotFoundException('Este projeto não possui PPTX gerado');
+    if (!project.pptx_url) throw new NotFoundException('Este projeto não possui PPTX gerado');
 
-    const supabaseUrl = process.env.SUPABASE_URL?.replace(/\/+$/, '');
-    const supabaseKey = process.env.SUPABASE_SECRET_KEY;
-    const bucketName = process.env.SUPABASE_SLIDES_BUCKET;
-
-    if (!supabaseUrl || !supabaseKey || !bucketName) {
-      throw new InternalServerErrorException('Configuração do Supabase incompleta');
-    }
-
-    // Extrai o path relativo da URL pública: .../object/public/{bucket}/{path}
-    const publicPrefix = `/storage/v1/object/public/${encodeURIComponent(bucketName)}/`;
-    const urlObj = new URL(project.slides_url);
-    const rawPath = urlObj.pathname.includes(publicPrefix)
-      ? urlObj.pathname.slice(urlObj.pathname.indexOf(publicPrefix) + publicPrefix.length)
-      : project.slides_url.split(`${bucketName}/`).slice(1).join(`${bucketName}/`);
-
-    const response = await fetch(
-      `${supabaseUrl}/storage/v1/object/${encodeURIComponent(bucketName)}/${rawPath}`,
-      {
-        headers: {
-          apikey: supabaseKey,
-          Authorization: `Bearer ${supabaseKey}`,
-        },
-        signal: AbortSignal.timeout(60_000),
-      },
-    );
-
-    if (!response.ok) {
-      throw new BadGatewayException(`Não foi possível baixar o PPTX: HTTP ${response.status}`);
-    }
-
-    const buffer = Buffer.from(await response.arrayBuffer());
+    const buffer = await this.downloadFromSlidesBucket(project.pptx_url, 'PPTX');
     const safeName = (project.name ?? 'apresentacao').replace(/[^a-zA-Z0-9_\-]/g, '_').slice(0, 60);
     return { buffer, filename: `${safeName}.pptx` };
-
-    void authenticatedUserId; // acesso verificado pela guarda JWT
   }
 
   private async uploadPptxToSupabase(
     pptxBuffer: Buffer,
   ): Promise<{ path: string; publicUrl: string }> {
-    const supabaseUrl =
-      process.env.SUPABASE_URL?.replace(/\/+$/, '');
+    const path = `pptx/${randomUUID()}.pptx`;
+    return this.uploadToSlidesBucket(
+      path,
+      pptxBuffer,
+      'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+      'PPTX',
+    );
+  }
+
+  private async uploadJsonToSupabase(
+    slidesJson: object,
+  ): Promise<{ path: string; publicUrl: string }> {
+    const path = `json/${randomUUID()}.json`;
+    return this.uploadToSlidesBucket(
+      path,
+      Buffer.from(JSON.stringify(slidesJson), 'utf8'),
+      'application/json; charset=utf-8',
+      'JSON',
+    );
+  }
+
+  private async uploadToSlidesBucket(
+    path: string,
+    body: Buffer,
+    contentType: string,
+    fileType: string,
+  ): Promise<{ path: string; publicUrl: string }> {
+    const supabaseUrl = process.env.SUPABASE_URL?.replace(/\/+$/, '');
     const supabaseKey = process.env.SUPABASE_SECRET_KEY;
     const bucketName = process.env.SUPABASE_SLIDES_BUCKET;
-
     if (!supabaseUrl || !supabaseKey || !bucketName) {
-      throw new InternalServerErrorException(
-        'Configuração do Supabase incompleta',
-      );
+      throw new InternalServerErrorException('Configuração do Supabase incompleta');
     }
 
-    const path = `${randomUUID()}.pptx`;
-
-    const encodedPath = path
-      .split('/')
-      .map(encodeURIComponent)
-      .join('/');
-
+    const encodedPath = path.split('/').map(encodeURIComponent).join('/');
     const encodedBucket = encodeURIComponent(bucketName);
-
     let response: Response;
-
     try {
       response = await fetch(
         `${supabaseUrl}/storage/v1/object/${encodedBucket}/${encodedPath}`,
@@ -289,25 +271,21 @@ export class ProjectsService {
           headers: {
             apikey: supabaseKey,
             Authorization: `Bearer ${supabaseKey}`,
-            'Content-Type':
-              'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+            'Content-Type': contentType,
             'x-upsert': 'false',
           },
-          body: new Uint8Array(pptxBuffer),
+          body: new Uint8Array(body),
           signal: AbortSignal.timeout(60_000),
         },
       );
     } catch {
-      throw new BadGatewayException(
-        'Não foi possível enviar o PPTX ao Supabase Storage',
-      );
+      throw new BadGatewayException(`Não foi possível enviar ${fileType} ao Supabase Storage`);
     }
 
     if (!response.ok) {
       const details = await response.text().catch(() => '');
-
       throw new BadGatewayException(
-        `Falha no upload para o Supabase: HTTP ${response.status}${
+        `Falha no upload de ${fileType} para o Supabase: HTTP ${response.status}${
           details ? `: ${details.slice(0, 500)}` : ''
         }`,
       );
@@ -315,47 +293,79 @@ export class ProjectsService {
 
     return {
       path,
-      publicUrl:
-        `${supabaseUrl}/storage/v1/object/public/${encodedBucket}/${encodedPath}`,
+      publicUrl: `${supabaseUrl}/storage/v1/object/public/${encodedBucket}/${encodedPath}`,
     };
   }
 
-  private async deletePptxFromSupabase(
-    path: string,
-  ): Promise<void> {
-    const supabaseUrl =
-      process.env.SUPABASE_URL?.replace(/\/+$/, '');
+  private async deleteFromSlidesBucket(path: string): Promise<void> {
+    const supabaseUrl = process.env.SUPABASE_URL?.replace(/\/+$/, '');
     const supabaseKey = process.env.SUPABASE_SECRET_KEY;
     const bucketName = process.env.SUPABASE_SLIDES_BUCKET;
-
     if (!supabaseUrl || !supabaseKey || !bucketName) {
-      throw new Error(
-        'Configuração do Supabase incompleta',
-      );
+      throw new InternalServerErrorException('Configuração do Supabase incompleta');
     }
 
-    const encodedPath = path
-      .split('/')
-      .map(encodeURIComponent)
-      .join('/');
-
+    const encodedPath = path.split('/').map(encodeURIComponent).join('/');
     const encodedBucket = encodeURIComponent(bucketName);
-
     const response = await fetch(
       `${supabaseUrl}/storage/v1/object/${encodedBucket}/${encodedPath}`,
       {
         method: 'DELETE',
-        headers: {
-          apikey: supabaseKey,
-        },
+        headers: { apikey: supabaseKey },
         signal: AbortSignal.timeout(30_000),
       },
     );
-
     if (!response.ok) {
-      throw new Error(
-        'Não foi possível remover o PPTX do Supabase',
-      );
+      throw new BadGatewayException('Não foi possível remover o arquivo do Supabase Storage');
+    }
+  }
+
+  private async downloadFromSlidesBucket(
+    publicUrl: string,
+    fileType: string,
+  ): Promise<Buffer> {
+    const supabaseUrl = process.env.SUPABASE_URL?.replace(/\/+$/, '');
+    const supabaseKey = process.env.SUPABASE_SECRET_KEY;
+    const bucketName = process.env.SUPABASE_SLIDES_BUCKET;
+    if (!supabaseUrl || !supabaseKey || !bucketName) {
+      throw new InternalServerErrorException('Configuração do Supabase incompleta');
+    }
+
+    const encodedBucket = encodeURIComponent(bucketName);
+    const publicPrefix = `/storage/v1/object/public/${encodedBucket}/`;
+    const url = new URL(publicUrl);
+    if (!url.pathname.startsWith(publicPrefix)) {
+      throw new InternalServerErrorException(`A URL de ${fileType} não pertence ao bucket configurado`);
+    }
+
+    const path = url.pathname.slice(publicPrefix.length);
+    const response = await fetch(
+      `${supabaseUrl}/storage/v1/object/${encodedBucket}/${path}`,
+      {
+        headers: {
+          apikey: supabaseKey,
+          Authorization: `Bearer ${supabaseKey}`,
+        },
+        signal: AbortSignal.timeout(60_000),
+      },
+    );
+    if (!response.ok) {
+      throw new BadGatewayException(`Não foi possível baixar ${fileType}: HTTP ${response.status}`);
+    }
+
+    return Buffer.from(await response.arrayBuffer());
+  }
+
+  private async downloadSlidesJson(publicUrl: string): Promise<object> {
+    const buffer = await this.downloadFromSlidesBucket(publicUrl, 'JSON');
+    try {
+      const parsed: unknown = JSON.parse(buffer.toString('utf8'));
+      if (typeof parsed !== 'object' || parsed === null) {
+        throw new Error('Invalid JSON shape');
+      }
+      return parsed;
+    } catch {
+      throw new BadGatewayException('O JSON de slides armazenado no Supabase é inválido');
     }
   }
 
@@ -431,10 +441,13 @@ export class ProjectsService {
     const { buffer: pptxBuffer, slidesJson } = await this.requestAi(dto);
 
     // Envia o arquivo para o bucket público.
-    const storedSlides =
-      await this.uploadPptxToSupabase(pptxBuffer);
-
+    const uploadedPaths: string[] = [];
     try {
+      const storedPptx = await this.uploadPptxToSupabase(pptxBuffer);
+      uploadedPaths.push(storedPptx.path);
+      const storedJson = await this.uploadJsonToSupabase(slidesJson);
+      uploadedPaths.push(storedJson.path);
+
       return await this.prisma.$transaction(async (tx) => {
         const authenticatedUserId = BigInt(userId);
         const responsibleUserId = BigInt(dto.user);
@@ -514,8 +527,10 @@ export class ProjectsService {
               team: teamId,
               version,
               family: 0n,
-              slides_url: storedSlides.publicUrl,
-              slides_json: slidesJson,
+              pptx_url: storedPptx.publicUrl,
+              json_url: storedJson.publicUrl,
+              pdf_url: '',
+              webp_url: '',
               short_description: dto.short_description,
               full_description: dto.full_description,
               source: dto.source,
@@ -584,7 +599,9 @@ export class ProjectsService {
 
           return {
             id: updatedProject.id.toString(),
-            slides_url: updatedProject.slides_url,
+            pptx_url: updatedProject.pptx_url,
+            json_url: updatedProject.json_url,
+            slides_url: updatedProject.pptx_url,
           };
         }
 
@@ -640,7 +657,10 @@ export class ProjectsService {
             team: lastProject.team,
             version,
             family,
-            slides_url: storedSlides.publicUrl,
+            pptx_url: storedPptx.publicUrl,
+            json_url: storedJson.publicUrl,
+            pdf_url: '',
+            webp_url: '',
             short_description: dto.short_description,
             full_description: dto.full_description,
             source: dto.source,
@@ -700,14 +720,19 @@ export class ProjectsService {
 
         return {
           id: newProject.id.toString(),
-          slides_url: newProject.slides_url,
+          pptx_url: newProject.pptx_url,
+          json_url: newProject.json_url,
+          slides_url: newProject.pptx_url,
         };
       });
     } catch (error) {
       // A persistência falhou depois do upload:
       // tenta remover o arquivo do Storage.
-      await this.deletePptxFromSupabase(storedSlides.path)
-        .catch(() => undefined);
+      await Promise.all(
+        uploadedPaths.map((path) =>
+          this.deleteFromSlidesBucket(path).catch(() => undefined),
+        ),
+      );
 
       throw error;
     }
@@ -1311,43 +1336,54 @@ export class ProjectsService {
     }
 
     return Promise.all(
-      projects.map(async (project) => ({
-        id: project.id.toString(),
-        name: project.name,
-        user: project.user.toString(),
-        team: project.team.toString(),
-        version: project.version.toString(),
-        family: project.family.toString(),
-        slides_url: project.slides_url,
-        slides_json: project.slides_json ?? null,
-        short_description: project.short_description,
-        full_description: project.full_description,
-        source: await this.mapSources(project.source),
-        main_department: project.main_department,
-        related_departments: project.related_departments,
-        areas: project.areas,
-        ods: project.ods,
-        theme: project.theme,
-        audience: project.audience,
-        technologies: project.technologies,
-        implementation_date: project.implementation_date,
-        last_update: project.last_update,
-        keywords: project.keywords,
-        status: project.status,
-        awards: project.awards.map((award) => ({
-          institution: award.institution,
-          year: award.year,
-          description: award.description,
-          link: award.link,
-        })),
-        indicators: project.indicators.map((indicator) => ({
-          label: indicator.label,
-          value: indicator.value,
-          measure: indicator.measure,
-          source: indicator.source,
-          year: indicator.year,
-        })),
-      })),
+      projects.map(async (project) => {
+        const slidesJson =
+          filters.id !== undefined && project.json_url
+            ? await this.downloadSlidesJson(project.json_url)
+            : null;
+
+        return {
+          id: project.id.toString(),
+          name: project.name,
+          user: project.user.toString(),
+          team: project.team.toString(),
+          version: project.version.toString(),
+          family: project.family.toString(),
+          pptx_url: project.pptx_url,
+          json_url: project.json_url,
+          pdf_url: project.pdf_url,
+          webp_url: project.webp_url,
+          slides_url: project.pptx_url,
+          slides_json: slidesJson,
+          short_description: project.short_description,
+          full_description: project.full_description,
+          source: await this.mapSources(project.source),
+          main_department: project.main_department,
+          related_departments: project.related_departments,
+          areas: project.areas,
+          ods: project.ods,
+          theme: project.theme,
+          audience: project.audience,
+          technologies: project.technologies,
+          implementation_date: project.implementation_date,
+          last_update: project.last_update,
+          keywords: project.keywords,
+          status: project.status,
+          awards: project.awards.map((award) => ({
+            institution: award.institution,
+            year: award.year,
+            description: award.description,
+            link: award.link,
+          })),
+          indicators: project.indicators.map((indicator) => ({
+            label: indicator.label,
+            value: indicator.value,
+            measure: indicator.measure,
+            source: indicator.source,
+            year: indicator.year,
+          })),
+        };
+      }),
     );
   }
 }

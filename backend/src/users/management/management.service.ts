@@ -271,7 +271,6 @@ export class ManagementService {
     }
 
     await this.prisma.projects_logs.deleteMany({ where: { user: userId } });
-    await this.prisma.users_logs.updateMany({ where: { user: userId }, data: { user: null } });
     await this.prisma.users.delete({ where: { id: userId } });
 
     return { ok: true };
