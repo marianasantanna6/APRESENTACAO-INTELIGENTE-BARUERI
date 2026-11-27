@@ -60,23 +60,70 @@ export class LoginService {
 
     const token = await this.jwtService.signAsync(payload);
 
-    const teams = user.users_role
-      .filter((userRole) => userRole.team !== null && userRole.teams !== null)
-      .map((userRole) => ({
-        id: userRole.teams!.id.toString(),
-        name: userRole.teams!.name,
-        sectorId: userRole.sector.toString(),
-        sectorName: userRole.sectors.name,
-        areaManager: userRole.team_manager,
-        approver: userRole.team_approver,
-      }));
+    const sectorsById = new Map<
+      string,
+      { id: string; name: string }
+    >();
+    const teamsById = new Map<
+      string,
+      {
+        id: string;
+        name: string;
+        sectorId: string;
+      }
+    >();
 
-    const primaryRole = user.users_role.find(
-      (userRole) => userRole.team !== null && userRole.teams !== null
-    ) ?? user.users_role[0] ?? null;
+    for (const userRole of user.users_role) {
+      const sectorId = userRole.sector.toString();
+      if (!sectorsById.has(sectorId)) {
+        sectorsById.set(sectorId, {
+          id: sectorId,
+          name: userRole.sectors.name,
+        });
+      }
 
-    const primaryTeam = primaryRole?.teams ?? null;
-    const primarySector = primaryRole?.sectors ?? null;
+      if (userRole.team === null || userRole.teams === null) {
+        continue;
+      }
+
+      const teamId = userRole.team.toString();
+      if (!teamsById.has(teamId)) {
+        teamsById.set(teamId, {
+          id: teamId,
+          name: userRole.teams.name,
+          sectorId,
+        });
+      }
+    }
+
+    const sectors = Array.from(sectorsById.values());
+    const teams = Array.from(teamsById.values());
+    const teamManagerIds = Array.from(
+      new Set(
+        user.users_role.flatMap((role) =>
+          role.team_manager && role.team !== null
+            ? [role.team.toString()]
+            : [],
+        ),
+      ),
+    );
+    const sectorManagerSectorIds = Array.from(
+      new Set(
+        user.users_role.flatMap((role) =>
+          role.sector_manager ? [role.sector] : [],
+        ),
+      ),
+    );
+    const sectorManagerTeams = sectorManagerSectorIds.length
+      ? await this.prisma.teams.findMany({
+          where: { sector: { in: sectorManagerSectorIds } },
+          select: { id: true },
+          orderBy: { id: 'asc' },
+        })
+      : [];
+    const sectorManagerTeamIds = sectorManagerTeams.map((team) =>
+      team.id.toString(),
+    );
 
     return {
       access_token: token,
@@ -87,14 +134,11 @@ export class LoginService {
         cpf: user.cpf,
         photo: user.photo ?? null,
 
-        teamName: primaryTeam?.name ?? null,
-        sectorName: primarySector?.name ?? null,
-        accessLevel: primaryTeam?.level_acess ?? 0,
-        areaManager: primaryRole?.team_manager ?? false,
-        sectorManager: primaryRole?.sector_manager ?? false,
-        approver: primaryRole?.team_approver ?? false,
+        'team-manager': teamManagerIds,
+        'sector-manager': sectorManagerTeamIds,
 
-        // Lista completa dos vínculos do usuário com os times.
+        // Vínculos agrupados por setor e por time.
+        sectors,
         teams,
 
         head_manager: user.head_manager,

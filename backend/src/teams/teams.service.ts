@@ -184,7 +184,6 @@ export class TeamsService {
       name: team.name,
       sectorId: team.sector.toString(),
       sectorName: team.sectors.name,
-      level_acess: team.level_acess,
     }));
   }
 
