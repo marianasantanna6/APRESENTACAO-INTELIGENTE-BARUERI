@@ -15,7 +15,13 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from chains.research_chain import build_research_chain
-from config.settings import DEFAULT_GEMINI_MODEL, GEMINI_FALLBACK_MODELS, OUTPUT_DIR
+from config.settings import (
+    DEFAULT_GEMINI_MODEL,
+    GEMINI_FALLBACK_MODELS,
+    GEMINI_MAX_ATTEMPTS,
+    GEMINI_MAX_RETRY_DELAY_SECONDS,
+    OUTPUT_DIR,
+)
 from services.claim_service import build_claim_evidence
 from services.presentation_service import validate_presentation
 from services.pptx_generator import criar_apresentacao, validate_pptx_file
@@ -143,6 +149,7 @@ def generate_research(
     *,
     request_context: dict | None = None,
     project_source: str | None = None,
+    slides_json: dict[str, Any] | None = None,
 ) -> PresentationResult | None:
     """Searches current and vector-retrieved sources, builds slides, and returns structured data with its PPTX."""
     tema = tema.strip() if isinstance(tema, str) else ""
@@ -237,6 +244,19 @@ def generate_research(
         entradas = {
             **contexto_ia,
             "ia_prompt": ia_prompt or "",
+            "slides_json": (
+                json.dumps(
+                    {
+                        key: slides_json[key]
+                        for key in ("titulo", "subtitulo", "slides", "fontes", "limitacoes")
+                        if key in slides_json
+                    },
+                    ensure_ascii=False,
+                    indent=2,
+                )
+                if slides_json
+                else "Nenhuma apresentação anterior foi fornecida."
+            ),
             "resposta_anterior": "",
             "feedback_validacao": "",
         }
@@ -250,9 +270,9 @@ def generate_research(
                     retryable_exception=_transient_gemini_error,
                     retryable_result=lambda _: False,
                     retry_after_exception=_gemini_retry_after,
-                    attempts=3,
-                    initial_delay=0.5,
-                    max_delay=8.0,
+                    attempts=GEMINI_MAX_ATTEMPTS,
+                    initial_delay=1.0,
+                    max_delay=GEMINI_MAX_RETRY_DELAY_SECONDS,
                 )
             except OutputParserException as exc:
                 ultimo_erro = exc
@@ -266,14 +286,26 @@ def generate_research(
                 if not isinstance(exc, GoogleGenerativeAIError) and _gemini_status(exc) is None:
                     raise
                 ultimo_erro = exc
+                status_code = _gemini_status(exc)
                 print(f"[AVISO] O modelo {modelo} falhou ao gerar a resposta ({type(exc).__name__}).")
                 status = _gemini_status(exc)
                 if status in {401, 403}:
                     # Credencial inválida ou sem permissão: nenhum outro modelo funcionaria.
                     print("[ERRO] Falha de autenticação no provedor; não serão feitas novas chamadas de modelo.")
-                    return None
+                if status_code == 429:
+                    if _gemini_quota_exhausted(exc):
+                        print(f"[ERRO] Cota do modelo {modelo} foi esgotada; não serão feitas novas chamadas nesse provedor.")
+                    else:
+                        retry_after = _gemini_retry_after(exc)
+                        delay = retry_after if retry_after is not None else 5.0
+                        print(f"[RATE LIMIT] Modelo {modelo} limitou requisições; aguardando {delay:.1f}s antes de tentar o próximo modelo.")
+                    break
                 if status == 404:
                     print(f"[AVISO] O modelo {modelo} não existe ou foi descontinuado; tentando o próximo.")
+                    break
+                if not _transient_gemini_error(exc):
+                    print("[ERRO] Falha permanente do provedor/modelo; não serão feitas novas chamadas de modelo.")
+                    return None
                 # 429, 5xx, tempo esgotado ou modelo indisponível: tenta o próximo modelo da lista.
                 break
 
@@ -343,6 +375,10 @@ def generate_research(
             apresentacao["limitacoes"].append(
                 f"A pré-visualização em imagens não foi gerada: {rendered.error}."
             )
+        if not caminho.is_file() or caminho.stat().st_size <= 0:
+            print(f"[ERRO] O arquivo PPTX gerado não foi encontrado no disco: {caminho}")
+            return None
+
         for limitacao in apresentacao["limitacoes"]:
             print(f"[LIMITAÇÃO] {limitacao}")
         return PresentationResult(

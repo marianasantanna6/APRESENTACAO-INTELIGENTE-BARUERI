@@ -63,6 +63,11 @@ def research(
             ),
             request_context=request_context,
             project_source=project_source,
+            slides_json=(
+                request.slides_json
+                if isinstance(request, ProjectGenerationRequest)
+                else None
+            ),
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc

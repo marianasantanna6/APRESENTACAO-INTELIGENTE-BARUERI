@@ -1,4 +1,4 @@
-import {IsArray, IsDateString, IsInt, IsNotEmpty, IsOptional, IsString,  ValidateNested} from 'class-validator';
+import {IsArray, IsDateString, IsInt, IsNotEmpty, IsObject, IsOptional, IsString,  ValidateNested} from 'class-validator';
 import { Type } from 'class-transformer';
 
 class CreateAwardDto {
@@ -56,6 +56,10 @@ export class CreateProjectsDto {
   @IsString()
   ia_prompt!: string;
    //OBS: "ia_prompt" não é salvo no banco
+
+  @IsOptional()
+  @IsObject()
+  slides_json?: Record<string, unknown>;
 
   @IsNotEmpty()
   @IsString()

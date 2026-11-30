@@ -62,7 +62,6 @@ def _infer_source_ids(slide_text: str, known_sources: dict[str, ResearchSource])
     return [source_id for source_id, _ in sorted(scored, key=lambda item: item[1], reverse=True)[:3]]
 
 
-
 def _source_ids(
     value: object, known_ids: set[str], slide_number: int
 ) -> tuple[list[str], list[str]]:

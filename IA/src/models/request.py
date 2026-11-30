@@ -6,6 +6,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 MAX_CONTEXT_CHARS = 20_000
+MAX_SLIDES_JSON_CHARS = 50_000
 
 class ProjectAwardRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
@@ -34,6 +35,7 @@ class ProjectGenerationRequest(BaseModel):
 
     name: str = Field(min_length=1, max_length=300)
     ia_prompt : str = Field(min_length=1, max_length=2_000)
+    slides_json: dict[str, Any] | None = None
     user: str | int
     team: str | int
     family: int = Field(ge=0)
@@ -56,7 +58,22 @@ class ProjectGenerationRequest(BaseModel):
     def validate_request_size_and_ods(self) -> "ProjectGenerationRequest":
         if any(ods < 1 or ods > 17 for ods in self.ods):
             raise ValueError("'ods' aceita somente os objetivos de 1 a 17.")
-        serialized = json.dumps(self.model_dump(mode="json"), ensure_ascii=False)
+        slides_json = self.slides_json
+        if slides_json is not None:
+            if not isinstance(slides_json.get("slides"), list):
+                raise ValueError(
+                    "O JSON da apresentação anterior precisa conter 'slides' como lista."
+                )
+            slides_size = len(json.dumps(slides_json, ensure_ascii=False))
+            if slides_size > MAX_SLIDES_JSON_CHARS:
+                raise ValueError(
+                    "O JSON da apresentação anterior excede o limite de "
+                    f"{MAX_SLIDES_JSON_CHARS} caracteres."
+                )
+        serialized = json.dumps(
+            self.model_dump(mode="json", exclude={"slides_json"}),
+            ensure_ascii=False,
+        )
         if len(serialized) > MAX_CONTEXT_CHARS:
             raise ValueError(
                 "Os dados do projeto excedem o limite de "
@@ -79,7 +96,7 @@ class ProjectGenerationRequest(BaseModel):
         """Exclui campos de identidade do backend do contexto voltado para apresentação."""
         project = self.model_dump(
             mode="json",
-            exclude={"user", "team", "family", "ia_prompt"},
+            exclude={"user", "team", "family", "ia_prompt", "slides_json"},
             exclude_none=True,
         )
         return {

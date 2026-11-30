@@ -135,6 +135,7 @@ function CreatePresentationPage() {
   // ── Edição (nova versão) ──
   const [editFamilyId, setEditFamilyId] = useState<number>(0);
   const [editBanner, setEditBanner] = useState<string | null>(null);
+  const [editSlidesJson, setEditSlidesJson] = useState<Record<string, unknown> | null>(null);
 
   useEffect(() => {
     const familyParam = searchParams.get("editFamily");
@@ -157,8 +158,21 @@ function CreatePresentationPage() {
           .filter((p) => p.status !== 1)
           .sort((a, b) => parseInt(b.version) - parseInt(a.version))[0];
         if (!project) return;
+        let previousSlidesJson: Record<string, unknown> | null = null;
+        try {
+          const detailResponse = await authFetch(`/api/projects?id=${encodeURIComponent(project.id)}`);
+          if (detailResponse.ok) {
+            const details = await detailResponse.json() as Array<{
+              slides_json?: Record<string, unknown> | null;
+            }>;
+            previousSlidesJson = details[0]?.slides_json ?? null;
+          }
+        } catch {
+          // Projet antigo ou indisponibilidade do JSON: a IA poderá gerar uma versão nova.
+        }
         setEditFamilyId(parseInt(project.family, 10));
         setEditBanner(project.name);
+        setEditSlidesJson(previousSlidesJson);
         if (audience === "") setAudience(project.audience ?? "");
         if (!eventName && project.theme) setEventName(project.theme);
         ed.patch({
@@ -274,6 +288,7 @@ function CreatePresentationPage() {
 
       const payload = {
         ia_prompt: iaPrompt || ed.draft.name,
+        ...(editSlidesJson ? { slides_json: editSlidesJson } : {}),
         name: ed.draft.name.trim(),
         user: userId,
         team: teamId,
