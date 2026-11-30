@@ -173,6 +173,7 @@ export default function TeamsPage() {
   const [confirmReject, setConfirmReject] = useState<DraftProject | null>(null);
   const [detailProject, setDetailProject] = useState<DraftProject | null>(null);
   const [selectedTeamFilter, setSelectedTeamFilter] = useState<string>("");
+  const [actionError, setActionError] = useState<string | null>(null);
 
   // Carrega projetos em rascunho (status=1) do backend real
   useEffect(() => {
@@ -260,15 +261,23 @@ export default function TeamsPage() {
     [drafts],
   );
 
+  /** Mensagem de erro do backend (texto ou lista) ou um texto padrão. */
+  async function readActionError(res: Response | null, fallback: string) {
+    if (!res) return `${fallback} Verifique a conexão e tente novamente.`;
+    const body = await res.json().catch(() => ({})) as { message?: string | string[] };
+    const message = Array.isArray(body.message) ? body.message.join(", ") : body.message;
+    return message ? `${fallback} ${message}` : fallback;
+  }
+
   async function handleApprove(id: string) {
-    try {
-      const res = await fetch(`/api/projects/${id}/approve`, {
-        method: "PATCH",
-        headers: authHeader(),
-      });
-      if (!res.ok) throw new Error();
-    } catch {
-      // continua a atualização local mesmo se o backend falhar (demo)
+    setActionError(null);
+    const res = await fetch(`/api/projects/${id}/approve`, {
+      method: "PATCH",
+      headers: authHeader(),
+    }).catch(() => null);
+    if (!res || !res.ok) {
+      setActionError(await readActionError(res, "Não foi possível aprovar o projeto."));
+      return;
     }
     setDrafts((prev) => prev.map((d) => (d.id === id ? { ...d, status: "approved" as const } : d)));
     if (detailProject?.id === id) setDetailProject(null);
@@ -286,13 +295,15 @@ export default function TeamsPage() {
 
   async function confirmRejectAction() {
     if (!confirmReject) return;
-    try {
-      await fetch(`/api/projects/${confirmReject.id}/reject`, {
-        method: "DELETE",
-        headers: authHeader(),
-      });
-    } catch {
-      // continua localmente em modo demo
+    setActionError(null);
+    const res = await fetch(`/api/projects/${confirmReject.id}/reject`, {
+      method: "DELETE",
+      headers: authHeader(),
+    }).catch(() => null);
+    if (!res || !res.ok) {
+      setActionError(await readActionError(res, "Não foi possível rejeitar o projeto."));
+      setConfirmReject(null);
+      return;
     }
     setDrafts((prev) =>
       prev.map((d) => (d.id === confirmReject.id ? { ...d, status: "rejected" as const } : d)),
@@ -357,6 +368,12 @@ export default function TeamsPage() {
             </div>
           )}
         </div>
+
+        {actionError && (
+          <div role="alert" className="mb-6 rounded-2xl border border-[#fecaca] bg-[#fef2f2] px-5 py-3 text-[0.9rem] font-medium text-[#991b1b]">
+            {actionError}
+          </div>
+        )}
 
         {/* Loading */}
         {loading && (

@@ -45,6 +45,9 @@ export function AdminConsoleProvider({ children }: PropsWithChildren) {
   const [activityLogState, setActivityLogState] = useState<ActivityLogEntry[]>([]);
   const [setoresState, setSetoresState] = useState<SetorEntry[]>([]);
   const [timesState, setTimesState] = useState<TimeEntry[]>([]);
+  // Usuários com vínculo visível para quem está logado: o backend (GET /users-role) já
+  // devolve só os vínculos dos setores e times que essa pessoa gerencia.
+  const [managedUserIds, setManagedUserIds] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     if (!user) return;
@@ -70,6 +73,7 @@ export function AdminConsoleProvider({ children }: PropsWithChildren) {
     ])
       .then(([sectors, teams, users, userTeams, logs]) => {
         setSetoresState(sectors.map((s) => ({ id: s.id, nome: s.name })));
+        setManagedUserIds(new Set(userTeams.map((ut) => ut.user)));
         setTimesState(teams.map((t) => ({
           id: t.id,
           nome: t.name,
@@ -78,7 +82,9 @@ export function AdminConsoleProvider({ children }: PropsWithChildren) {
           levelAcess: t.level_acess,
         })));
         setEmployeesState(users.map((u) => {
-          const userTeam = userTeams.find((ut) => ut.user === u.id);
+          // Prefere o vínculo com time; o vínculo só com setor não tem equipe para exibir.
+          const userTeam = userTeams.find((ut) => ut.user === u.id && ut.team)
+            ?? userTeams.find((ut) => ut.user === u.id);
           const team = userTeam?.team ? teams.find((t) => t.id === userTeam.team) : null;
           const sectorFallback = userTeam && !team ? sectors.find((s) => s.id === userTeam.sector) : null;
           return {
@@ -107,35 +113,25 @@ export function AdminConsoleProvider({ children }: PropsWithChildren) {
           entityId: log.project,
         }));
 
-        const demoUserNames = users.length > 0
-          ? [users[0]?.name, users[1]?.name, users[0]?.name, users[1]?.name ?? users[0]?.name, users[0]?.name]
-          : ["Usuário 1", "Usuário 2", "Usuário 1", "Usuário 2", "Usuário 1"];
-        const demoLogs: ActivityLogEntry[] = [
-          { id: "demo-1", timestamp: new Date(Date.now() - 1 * 3600000).toISOString(),  type: "Projeto aprovado",  action: "Projeto aprovado",  source: "Sistema", userName: demoUserNames[0] ?? "", department: "", team: "", entityName: "demo", entityType: "projeto" },
-          { id: "demo-2", timestamp: new Date(Date.now() - 3 * 3600000).toISOString(),  type: "Projeto editado",   action: "Projeto editado",   source: "Sistema", userName: demoUserNames[1] ?? "", department: "", team: "", entityName: "demo", entityType: "projeto" },
-          { id: "demo-3", timestamp: new Date(Date.now() - 6 * 3600000).toISOString(),  type: "Projeto criado",    action: "Projeto criado",    source: "Sistema", userName: demoUserNames[2] ?? "", department: "", team: "", entityName: "demo", entityType: "projeto" },
-          { id: "demo-4", timestamp: new Date(Date.now() - 24 * 3600000).toISOString(), type: "Projeto arquivado", action: "Projeto arquivado", source: "Sistema", userName: demoUserNames[3] ?? "", department: "", team: "", entityName: "demo", entityType: "projeto" },
-          { id: "demo-5", timestamp: new Date(Date.now() - 48 * 3600000).toISOString(), type: "Projeto criado",    action: "Projeto criado",    source: "Sistema", userName: demoUserNames[4] ?? "", department: "", team: "", entityName: "demo", entityType: "projeto" },
-        ];
-        setActivityLogState(mapped.length > 0 ? mapped : demoLogs);
+        // Só registros reais: com o histórico vazio, a tela mostra a lista vazia.
+        setActivityLogState(mapped);
       })
       .catch(() => {});
   }, [user]);
   const allowCrossTeamData = canViewCrossTeamData(user);
   const allowEmployeeManagement = canManageEmployees(user);
-  const allowHardDelete = !!(user?.head_manager || user?.master_admin);
+  // O backend não exclui mais usuários: DELETE /management/:id apenas inativa.
+  // A exclusão permanente fica desativada para não chamar uma rota inexistente.
+  const allowHardDelete = false;
 
   const employees = useMemo(() => {
     if (!user) return [];
     // head_manager / master_admin → vê todos
     if (user.master_admin || user.head_manager) return employeesState;
-    // sector manager (admin_level_2) → vê todos do próprio setor
-    if (user.accessLevel === "admin_level_2" || user.sectorManager) {
-      return employeesState.filter((emp) => emp.department === user.department);
-    }
-    // team manager / employee → vê só o próprio time
-    return employeesState.filter((emp) => emp.team === user.team);
-  }, [employeesState, user]);
+    // Gestores de setor ou de time → veem as pessoas vinculadas aos setores e times que
+    // gerenciam (podem ser vários; o backend já filtra os vínculos por permissão).
+    return employeesState.filter((emp) => managedUserIds.has(emp.id));
+  }, [employeesState, managedUserIds, user]);
 
   const activityLog = activityLogState;
 
@@ -168,15 +164,24 @@ export function AdminConsoleProvider({ children }: PropsWithChildren) {
 
     const team = timesState.find((t) => t.id === payload.teamId);
 
-    await authFetch("/api/users-role", {
+    // O backend valida os ids como inteiros; o setor é deduzido do time.
+    const roleRes = await authFetch("/api/users-role", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        user: newUser.id,
-        sector: team?.secretariaId,
-        team: payload.teamId,
+        user: Number(newUser.id),
+        team: Number(payload.teamId),
       }),
-    });
+    }).catch(() => null);
+
+    if (!roleRes || !roleRes.ok) {
+      const err = roleRes ? await roleRes.json().catch(() => ({})) as { message?: string | string[] } : {};
+      const detail = Array.isArray(err.message) ? err.message.join(", ") : err.message;
+      return {
+        ok: false,
+        message: `Funcionário cadastrado, mas não foi vinculado ao time${detail ? `: ${detail}` : "."}`,
+      };
+    }
 
     const newEmployee: EmployeeDirectoryEntry = {
       id: newUser.id,

@@ -1251,7 +1251,8 @@ export class ProjectsService {
       })
       .map((award) => ({
         id: award.id.toString(),
-        project_award: award.project_award.toString(),
+        // A FK aceita nulo (ON DELETE SET NULL); a busca acima só traz prêmios com projeto.
+        project_award: award.project_award?.toString() ?? null,
         institution: award.institution,
         year: award.year,
         description: award.description,

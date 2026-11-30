@@ -292,8 +292,10 @@ export default function AdminAdministrationPage() {
   const scopeDescription = (user?.master_admin || user?.head_manager)
     ? "Você está visualizando funcionários de todos os setores."
     : isSectorManager
-    ? `Você está visualizando todos os times do setor ${user?.department ?? ""}.`
-    : `Você está visualizando somente a equipe ${user?.team ?? ""}.`;
+    ? "Você está visualizando as pessoas dos setores e times que você gerencia."
+    : `Você está visualizando as pessoas dos times que você gerencia: ${
+        (user?.teams ?? []).filter((t) => t.areaManager).map((t) => t.name).join(", ") || user?.team || ""
+      }.`;
 
   function resetForm() {
     setFormValues(initialEmployeeForm);

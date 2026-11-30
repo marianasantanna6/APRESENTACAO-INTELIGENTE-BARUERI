@@ -81,8 +81,15 @@ export class LoginService {
         id: string;
         name: string;
         sectorId: string;
+        sectorName: string;
+        // Papéis do usuário neste time (usados pelo frontend para liberar telas e ações).
+        areaManager: boolean;
+        approver: boolean;
       }
     >();
+    const rolesByTeam = new Map(
+      teamRoles.map((role) => [role.team.toString(), role]),
+    );
 
     for (const assignment of user.users_sectors) {
       const sectorId = assignment.sector.toString();
@@ -98,10 +105,14 @@ export class LoginService {
       const teamId = team.id.toString();
       const sectorId = team.sector.toString();
       if (!teamsById.has(teamId)) {
+        const role = rolesByTeam.get(teamId);
         teamsById.set(teamId, {
           id: teamId,
           name: team.name,
           sectorId,
+          sectorName: team.sectors.name,
+          areaManager: role?.team_manager ?? false,
+          approver: role?.team_approver ?? false,
         });
       }
       if (!sectorsById.has(sectorId)) {
@@ -140,6 +151,17 @@ export class LoginService {
     const sectorManagerTeamIds = sectorManagerTeams.map((team) =>
       team.id.toString(),
     );
+    const teamApproverIds = Array.from(
+      new Set(
+        teamRoles.flatMap((role) =>
+          role.team_approver ? [role.team.toString()] : [],
+        ),
+      ),
+    );
+    const primaryTeam = teams[0] ?? null;
+    const primarySector = primaryTeam
+      ? sectorsById.get(primaryTeam.sectorId) ?? null
+      : sectors[0] ?? null;
 
     return {
       access_token: token,
@@ -152,10 +174,18 @@ export class LoginService {
 
         'team-manager': teamManagerIds,
         'sector-manager': sectorManagerTeamIds,
+        'team-approver': teamApproverIds,
 
-        // Vínculos agrupados por setor e por time.
+        // Vínculos agrupados por setor e por time (cada time traz os papéis do usuário).
         sectors,
         teams,
+
+        // Resumo do vínculo principal, no formato que o frontend usa na sessão.
+        teamName: primaryTeam?.name ?? null,
+        sectorName: primarySector?.name ?? null,
+        areaManager: teamManagerIds.length > 0,
+        sectorManager: sectorManagerSectorIds.length > 0,
+        approver: teamApproverIds.length > 0,
 
         head_manager: user.head_manager,
       },
