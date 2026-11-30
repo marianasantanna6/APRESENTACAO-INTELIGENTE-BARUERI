@@ -1,269 +1,292 @@
-
-import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateUsersRoleDto } from './dto/inputs-create-users-role.dto';
 import { UpdateUsersRoleDto } from './dto/inputs-update-users-role.dto';
 
+type AssignmentType = 'sector' | 'team';
+
 @Injectable()
 export class UsersRoleService {
-  constructor(
-    private readonly prisma: PrismaService,
-  ) {}
+  constructor(private readonly prisma: PrismaService) {}
 
   async create(dto: CreateUsersRoleDto, actorId: string) {
+    const actorUserId = BigInt(actorId);
+    const targetUserId = BigInt(dto.user);
     const actor = await this.prisma.users.findUnique({
-      where: { id: BigInt(actorId) },
+      where: { id: actorUserId },
     });
 
     if (!actor) {
       throw new NotFoundException('Usuário autenticado não encontrado');
     }
 
-    const user = await this.prisma.users.findUnique({
-      where: { id: BigInt(dto.user) },
+    const targetUser = await this.prisma.users.findUnique({
+      where: { id: targetUserId },
     });
-    if (!user) {
-      throw new NotFoundException( 'Usuário não encontrado' );
+    if (!targetUser) {
+      throw new NotFoundException('Usuário não encontrado');
     }
 
-    const sector = await this.prisma.sectors.findUnique({
-      where: { id: BigInt(dto.sector) },
-    });
-    if (!sector) {
-      throw new NotFoundException( 'Setor não encontrado' );
-    }
+    let team: { id: bigint; sector: bigint } | null = null;
+    let sectorId: bigint;
 
-    let teamId: bigint | null = null;
+    const requestedTeamId =
+      dto.team === undefined || dto.team === null ? undefined : BigInt(dto.team);
+    const requestedSectorId =
+      dto.sector === undefined || dto.sector === null
+        ? undefined
+        : BigInt(dto.sector);
 
-    if (dto.team !== undefined) {
-      const team = await this.prisma.teams.findUnique({
-        where: { id: BigInt(dto.team) },
+    if (requestedTeamId !== undefined) {
+      team = await this.prisma.teams.findUnique({
+        where: { id: requestedTeamId },
+        select: { id: true, sector: true },
       });
 
       if (!team) {
-        throw new NotFoundException( 'Time não encontrado' );
+        throw new NotFoundException('Time não encontrado');
       }
 
-      if (team.sector !== BigInt(dto.sector)) {
+      sectorId = team.sector;
+      if (
+        requestedSectorId !== undefined &&
+        requestedSectorId !== sectorId
+      ) {
         throw new ConflictException(
-          'O time não pertence ao setor informado',
+          'O setor informado não corresponde ao setor do time',
         );
       }
+    } else {
+      if (requestedSectorId === undefined) {
+        throw new BadRequestException(
+          'Informe um setor ou um time para criar o vínculo',
+        );
+      }
+      sectorId = requestedSectorId;
+    }
 
-      teamId = BigInt(dto.team);
+    const sector = await this.prisma.sectors.findUnique({
+      where: { id: sectorId },
+      select: { id: true },
+    });
+    if (!sector) {
+      throw new NotFoundException('Setor não encontrado');
     }
 
     const sectorManager = dto.sector_manager ?? false;
     const teamManager = dto.team_manager ?? false;
     const teamApprover = dto.team_approver ?? false;
 
-    if ((teamManager || teamApprover) && teamId === null) {
+    if (!team && (teamManager || teamApprover)) {
       throw new ConflictException(
         'Team-manager e team-approver precisam estar vinculados a um time',
       );
     }
 
+    let actorIsSectorManager = false;
+    let actorIsTeamManager = false;
+
     if (!actor.head_manager) {
-      const actorSectorManager = await this.prisma.users_role.findFirst({
-        where: {
-          user: BigInt(actorId),
-          sector: BigInt(dto.sector),
-          sector_manager: true,
-        },
+      if (team) {
+        actorIsTeamManager = Boolean(
+          await this.prisma.users_teams.findFirst({
+            where: {
+              user: actorUserId,
+              team: team.id,
+              team_manager: true,
+            },
+            select: { id: true },
+          }),
+        );
+
+        if (!actorIsTeamManager) {
+          throw new ForbiddenException(
+            'Apenas head-manager ou team-manager do time pode adicionar pessoas ao time',
+          );
+        }
+      } else {
+        actorIsSectorManager = Boolean(
+          await this.prisma.users_sectors.findFirst({
+            where: {
+              user: actorUserId,
+              sector: sectorId,
+              sector_manager: true,
+            },
+            select: { id: true },
+          }),
+        );
+
+        if (!actorIsSectorManager) {
+          throw new ForbiddenException(
+            'Apenas head-manager ou sector-manager do setor pode adicionar pessoas ao setor',
+          );
+        }
+      }
+    }
+
+    if (sectorManager && !actor.head_manager) {
+      throw new ForbiddenException(
+        'Apenas head-manager pode atribuir sector-manager',
+      );
+    }
+
+    if (teamManager && !actor.head_manager) {
+      throw new ForbiddenException(
+        'Apenas head-manager pode atribuir team-manager',
+      );
+    }
+
+    if (teamApprover && !actor.head_manager && !actorIsTeamManager) {
+      throw new ForbiddenException(
+        'Apenas head-manager ou team-manager do time pode atribuir team-approver',
+      );
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      let sectorAssignment = await tx.users_sectors.findFirst({
+        where: { user: targetUserId, sector: sectorId },
       });
 
-      const actorTeamManager = teamId !== null
-        ? await this.prisma.users_role.findFirst({
-            where: {
-              user: BigInt(actorId),
-              team: teamId,
-              team_manager: true,
+      if (!team && sectorAssignment) {
+        throw new ConflictException('Usuário já está vinculado a este setor');
+      }
+
+      if (team) {
+        const existingTeamAssignment = await tx.users_teams.findFirst({
+          where: { user: targetUserId, team: team.id },
+          select: { id: true },
+        });
+        if (existingTeamAssignment) {
+          throw new ConflictException('Usuário já está vinculado a este time');
+        }
+      }
+
+      if (!sectorAssignment) {
+        sectorAssignment = await tx.users_sectors.create({
+          data: {
+            user: targetUserId,
+            sector: sectorId,
+            sector_manager: sectorManager,
+          },
+        });
+      } else if (sectorManager && !sectorAssignment.sector_manager) {
+        sectorAssignment = await tx.users_sectors.update({
+          where: { id: sectorAssignment.id },
+          data: { sector_manager: true },
+        });
+      }
+
+      const teamAssignment = team
+        ? await tx.users_teams.create({
+            data: {
+              user: targetUserId,
+              team: team.id,
+              team_manager: teamManager,
+              team_approver: teamApprover,
             },
           })
         : null;
 
-      if (teamId === null) {
-        if (!actorSectorManager) {
-          throw new ForbiddenException(
-            'Apenas head-manager ou sector-manager do setor pode atribuir pessoas ao setor',
-          );
-        }
-      } else {
-        if (!actorSectorManager && !actorTeamManager) {
-          throw new ForbiddenException(
-            'Apenas head-manager, sector-manager do setor ou team-manager do time pode atribuir pessoas ao time',
-          );
-        }
-      }
-
-      if (sectorManager) {
-        throw new ForbiddenException(
-          'Apenas head-manager pode atribuir sector-manager',
-        );
-      }
-
-      if (teamManager && !actorSectorManager) {
-        throw new ForbiddenException(
-          'Apenas head-manager ou sector-manager do setor pode atribuir team-manager',
-        );
-      }
-
-      if (teamApprover && !actorSectorManager && !actorTeamManager) {
-        throw new ForbiddenException(
-          'Apenas head-manager, sector-manager do setor ou team-manager do time pode atribuir team-approver',
-        );
-      }
-    }
-
-    const existingUsersRole =
-      await this.prisma.users_role.findFirst({
-        where: {
-          user: BigInt(dto.user),
-          sector: BigInt(dto.sector),
-          team:
-            dto.team !== undefined
-              ? BigInt(dto.team)
-              : null,
-        },
-      });
-
-    if (existingUsersRole) {
-      throw new ConflictException(
-        'Usuário já está vinculado a este setor e time',
-      );
-    }
-
-    await this.prisma.users_role.create({
-      data: {
-        user: BigInt(dto.user),
-        sector: BigInt(dto.sector),
-        team:
-          dto.team !== undefined
-            ? BigInt(dto.team)
-            : null,
-        sector_manager: sectorManager,
-        team_manager: teamManager,
-        team_approver: teamApprover,
-      },
+      return {
+        ok: true,
+        sector_assignment_id: `sector-${sectorAssignment.id}`,
+        team_assignment_id: teamAssignment
+          ? `team-${teamAssignment.id}`
+          : null,
+      };
     });
-
-    return { ok: true };
   }
 
-  async update(
-    id: string,
-    dto: UpdateUsersRoleDto,
-    actorId: string,
-  ) {
+  async update(id: string, dto: UpdateUsersRoleDto, actorId: string) {
     const actor = await this.prisma.users.findUnique({
       where: { id: BigInt(actorId) },
     });
-
     if (!actor) {
       throw new NotFoundException('Usuário autenticado não encontrado');
     }
 
-    const usersRole = await this.prisma.users_role.findUnique({
-      where: { id: BigInt(id) },
+    const assignment = await this.resolveAssignmentId(id);
+    if (assignment.type === 'sector') {
+      if (dto.team_manager !== undefined || dto.team_approver !== undefined) {
+        throw new BadRequestException(
+          'Team-manager e team-approver pertencem ao vínculo com time',
+        );
+      }
+      if (dto.sector_manager === undefined) {
+        throw new ConflictException(
+          'Nenhuma função de setor foi informada para atualização',
+        );
+      }
+      if (!actor.head_manager) {
+        throw new ForbiddenException(
+          'Apenas head-manager pode alterar sector-manager',
+        );
+      }
+
+      await this.prisma.users_sectors.update({
+        where: { id: assignment.id },
+        data: { sector_manager: dto.sector_manager },
+      });
+      return { ok: true };
+    }
+
+    if (dto.sector_manager !== undefined) {
+      throw new BadRequestException(
+        'Sector-manager pertence ao vínculo com setor',
+      );
+    }
+    if (dto.team_manager === undefined && dto.team_approver === undefined) {
+      throw new ConflictException(
+        'Nenhuma função de time foi informada para atualização',
+      );
+    }
+
+    const teamAssignment = await this.prisma.users_teams.findUnique({
+      where: { id: assignment.id },
     });
-
-    if (!usersRole) {
-      throw new NotFoundException(
-        'Vínculo de usuário não encontrado',
-      );
+    if (!teamAssignment) {
+      throw new NotFoundException('Vínculo com time não encontrado');
     }
 
-    const sectorManager = dto.sector_manager;
-    const teamManager = dto.team_manager;
-    const teamApprover = dto.team_approver;
-
-    if (
-      sectorManager === undefined &&
-      teamManager === undefined &&
-      teamApprover === undefined
-    ) {
-      throw new ConflictException(
-        'Nenhuma função foi informada para atualização',
-      );
-    }
-
-    if (
-      (teamManager === true || teamApprover === true) &&
-      usersRole.team === null
-    ) {
-      throw new ConflictException(
-        'Team-manager e team-approver precisam estar vinculados a um time',
-      );
-    }
-
-    if (sectorManager !== undefined && !actor.head_manager) {
+    if (dto.team_manager !== undefined && !actor.head_manager) {
       throw new ForbiddenException(
-        'Apenas head-manager pode alterar sector-manager',
+        'Apenas head-manager pode alterar team-manager',
       );
     }
 
-    if (teamManager !== undefined && !actor.head_manager) {
-      const actorRole = await this.prisma.users_role.findFirst({
+    if (dto.team_approver !== undefined && !actor.head_manager) {
+      const actorTeamManager = await this.prisma.users_teams.findFirst({
         where: {
           user: BigInt(actorId),
-          sector: usersRole.sector,
-          sector_manager: true,
+          team: teamAssignment.team,
+          team_manager: true,
         },
+        select: { id: true },
       });
-
-      if (!actorRole) {
+      if (!actorTeamManager) {
         throw new ForbiddenException(
-          'Apenas head-manager ou sector-manager do setor pode alterar team-manager',
+          'Apenas head-manager ou team-manager do time pode alterar team-approver',
         );
       }
     }
 
-    if (teamApprover !== undefined && !actor.head_manager) {
-      const actorSectorManager = await this.prisma.users_role.findFirst({
-        where: {
-          user: BigInt(actorId),
-          sector: usersRole.sector,
-          sector_manager: true,
-        },
-      });
-
-      const actorTeamManager = usersRole.team !== null
-        ? await this.prisma.users_role.findFirst({
-            where: {
-              user: BigInt(actorId),
-              sector: usersRole.sector,
-              team: usersRole.team,
-              team_manager: true,
-            },
-          })
-        : null;
-
-      if (!actorSectorManager && !actorTeamManager) {
-        throw new ForbiddenException(
-          'Apenas head-manager, sector-manager do setor ou team-manager do time pode alterar team-approver',
-        );
-      }
-    }
-
-    const updateData: any = {};
-
-    if (sectorManager !== undefined) {
-      updateData.sector_manager = sectorManager;
-    }
-
-    if (teamManager !== undefined) {
-      updateData.team_manager = teamManager;
-    }
-
-    if (teamApprover !== undefined) {
-      updateData.team_approver = teamApprover;
-    }
-
-    await this.prisma.users_role.update({
-      where: { id: BigInt(id) },
-      data: updateData,
+    await this.prisma.users_teams.update({
+      where: { id: assignment.id },
+      data: {
+        ...(dto.team_manager !== undefined
+          ? { team_manager: dto.team_manager }
+          : {}),
+        ...(dto.team_approver !== undefined
+          ? { team_approver: dto.team_approver }
+          : {}),
+      },
     });
-
     return { ok: true };
   }
 
@@ -271,52 +294,88 @@ export class UsersRoleService {
     const actor = await this.prisma.users.findUnique({
       where: { id: BigInt(actorId) },
     });
-
     if (!actor) {
       throw new NotFoundException('Usuário autenticado não encontrado');
     }
 
-    const usersRole = await this.prisma.users_role.findUnique({
-      where: { id: BigInt(id) },
-    });
+    const assignment = await this.resolveAssignmentId(id);
 
-    if (!usersRole) {
-      throw new NotFoundException(
-        'Vínculo de usuário não encontrado',
-      );
+    if (assignment.type === 'sector') {
+      const sectorAssignment = await this.prisma.users_sectors.findUnique({
+        where: { id: assignment.id },
+      });
+      if (!sectorAssignment) {
+        throw new NotFoundException('Vínculo com setor não encontrado');
+      }
+
+      if (!actor.head_manager) {
+        const actorSectorManager = await this.prisma.users_sectors.findFirst({
+          where: {
+            user: BigInt(actorId),
+            sector: sectorAssignment.sector,
+            sector_manager: true,
+          },
+          select: { id: true },
+        });
+        if (!actorSectorManager) {
+          throw new ForbiddenException(
+            'Apenas head-manager ou sector-manager do setor pode remover pessoas do setor',
+          );
+        }
+      }
+
+      const sectorTeams = await this.prisma.teams.findMany({
+        where: { sector: sectorAssignment.sector },
+        select: { id: true },
+      });
+      const teamIds = sectorTeams.map((team) => team.id);
+
+      await this.prisma.$transaction(async (tx) => {
+        if (teamIds.length > 0) {
+          await tx.users_teams.deleteMany({
+            where: {
+              user: sectorAssignment.user,
+              team: { in: teamIds },
+            },
+          });
+        }
+        await tx.users_sectors.deleteMany({
+          where: {
+            user: sectorAssignment.user,
+            sector: sectorAssignment.sector,
+          },
+        });
+      });
+
+      return { ok: true };
+    }
+
+    const teamAssignment = await this.prisma.users_teams.findUnique({
+      where: { id: assignment.id },
+    });
+    if (!teamAssignment) {
+      throw new NotFoundException('Vínculo com time não encontrado');
     }
 
     if (!actor.head_manager) {
-      const actorSectorManager = await this.prisma.users_role.findFirst({
+      const actorTeamManager = await this.prisma.users_teams.findFirst({
         where: {
           user: BigInt(actorId),
-          sector: usersRole.sector,
-          sector_manager: true,
+          team: teamAssignment.team,
+          team_manager: true,
         },
+        select: { id: true },
       });
-
-      const actorTeamManager = usersRole.team !== null
-        ? await this.prisma.users_role.findFirst({
-            where: {
-              user: BigInt(actorId),
-              sector: usersRole.sector,
-              team: usersRole.team,
-              team_manager: true,
-            },
-          })
-        : null;
-
-      if (!actorSectorManager && !actorTeamManager) {
+      if (!actorTeamManager) {
         throw new ForbiddenException(
-          'Apenas head-manager, sector-manager do setor ou team-manager do time pode remover esta relação',
+          'Apenas head-manager ou team-manager do time pode remover pessoas do time',
         );
       }
     }
 
-    await this.prisma.users_role.delete({
-      where: { id: BigInt(id) },
+    await this.prisma.users_teams.delete({
+      where: { id: assignment.id },
     });
-
     return { ok: true };
   }
 
@@ -331,123 +390,183 @@ export class UsersRoleService {
     },
     actorId: string,
   ) {
+    const actorIdBigInt = BigInt(actorId);
     const actor = await this.prisma.users.findUnique({
-      where: { id: BigInt(actorId) },
+      where: { id: actorIdBigInt },
+      select: { head_manager: true },
     });
-
     if (!actor) {
-      throw new NotFoundException(
-        'Usuário autenticado não encontrado',
-      );
+      throw new NotFoundException('Usuário autenticado não encontrado');
     }
 
-    const filtersWhere: any = {};
-
-    if (filters.user !== undefined) {
-      filtersWhere.user = BigInt(filters.user);
-    }
-
-    if (filters.sector !== undefined) {
-      filtersWhere.sector = BigInt(filters.sector);
-    }
-
-    if (filters.team !== undefined) {
-      if (filters.team === 'null') {
-        filtersWhere.team = null;
-      } else {
-        filtersWhere.team = BigInt(filters.team);
-      }
-    }
-
-    if (filters.sector_manager !== undefined) {
-      filtersWhere.sector_manager =
-        filters.sector_manager === 'true';
-    }
-
-    if (filters.team_manager !== undefined) {
-      filtersWhere.team_manager =
-        filters.team_manager === 'true';
-    }
-
-    if (filters.team_approver !== undefined) {
-      filtersWhere.team_approver =
-        filters.team_approver === 'true';
-    }
-
-    let where = filtersWhere;
+    let managedSectorIds: bigint[] = [];
+    let managedTeamIds: bigint[] = [];
 
     if (!actor.head_manager) {
-      const actorRoles = await this.prisma.users_role.findMany({
-        where: {
-          user: BigInt(actorId),
-          OR: [
-            { sector_manager: true },
-            { team_manager: true },
-          ],
-        },
-        select: {
-          sector: true,
-          team: true,
-          sector_manager: true,
-          team_manager: true,
-        },
-      });
+      const [sectorRoles, teamRoles] = await Promise.all([
+        this.prisma.users_sectors.findMany({
+          where: { user: actorIdBigInt, sector_manager: true },
+          select: { sector: true },
+        }),
+        this.prisma.users_teams.findMany({
+          where: { user: actorIdBigInt, team_manager: true },
+          select: { team: true },
+        }),
+      ]);
+      managedSectorIds = Array.from(
+        new Set(sectorRoles.map((role) => role.sector)),
+      );
+      managedTeamIds = Array.from(
+        new Set(teamRoles.map((role) => role.team)),
+      );
 
-      const sectorIds = [
-        ...new Set(
-          actorRoles
-            .filter((role) => role.sector_manager)
-            .map((role) => role.sector),
-        ),
-      ];
-
-      const teamIds = [
-        ...new Set(
-          actorRoles
-            .filter((role) => role.team_manager && role.team !== null)
-            .map((role) => role.team!),
-        ),
-      ];
-
-      const scopeConditions: any[] = [];
-
-      if (sectorIds.length > 0) {
-        scopeConditions.push({
-          sector: { in: sectorIds },
-        });
-      }
-
-      if (teamIds.length > 0) {
-        scopeConditions.push({
-          team: { in: teamIds },
-        });
-      }
-
-      if (scopeConditions.length === 0) {
+      if (managedSectorIds.length === 0 && managedTeamIds.length === 0) {
         throw new ForbiddenException(
           'Apenas head-manager, sector-manager ou team-manager pode consultar vínculos',
         );
       }
-
-      where = {
-        AND: [
-          filtersWhere,
-          { OR: scopeConditions },
-        ],
-      };
     }
 
-    const usersRole =
-      await this.prisma.users_role.findMany({
-        where,
+    const result: Array<Record<string, string | boolean | null>> = [];
+    const isSectorOnlyFilter = filters.team === 'null';
+    const isTeamSpecificFilter =
+      filters.team !== undefined && filters.team !== 'null';
+
+    const sectorAssignmentsCanMatchTeamFilters =
+      filters.team_manager !== 'true' && filters.team_approver !== 'true';
+    const teamAssignmentsCanMatchSectorFilters =
+      filters.sector_manager !== 'true';
+
+    if (
+      !isTeamSpecificFilter &&
+      sectorAssignmentsCanMatchTeamFilters &&
+      (actor.head_manager || managedSectorIds.length > 0)
+    ) {
+      const sectorWhere: any = {};
+      if (filters.user !== undefined) sectorWhere.user = BigInt(filters.user);
+      if (filters.sector !== undefined) sectorWhere.sector = BigInt(filters.sector);
+      if (filters.sector_manager !== undefined) {
+        sectorWhere.sector_manager = filters.sector_manager === 'true';
+      }
+      if (!actor.head_manager) {
+        sectorWhere.sector = {
+          ...(filters.sector !== undefined
+            ? { equals: BigInt(filters.sector) }
+            : {}),
+          in: managedSectorIds,
+        };
+      }
+
+      const sectorAssignments = await this.prisma.users_sectors.findMany({
+        where: sectorWhere,
         orderBy: { id: 'asc' },
       });
+      result.push(
+        ...sectorAssignments.map((assignment) => ({
+          id: `sector-${assignment.id}`,
+          type: 'sector',
+          user: assignment.user.toString(),
+          sector: assignment.sector.toString(),
+          team: null,
+          sector_manager: assignment.sector_manager,
+          team_manager: false,
+          team_approver: false,
+        })),
+      );
+    }
 
-    return usersRole.map((userRole) => ({
-      id: userRole.id.toString(),
-      user: userRole.user.toString(),
-      sector: userRole.sector.toString(),
-      team: userRole.team?.toString() ?? null,
-    }));
+    if (
+      !isSectorOnlyFilter &&
+      teamAssignmentsCanMatchSectorFilters &&
+      (actor.head_manager || managedTeamIds.length > 0)
+    ) {
+      const teamWhere: any = {};
+      if (filters.user !== undefined) teamWhere.user = BigInt(filters.user);
+      if (filters.team !== undefined) teamWhere.team = BigInt(filters.team);
+      if (filters.team_manager !== undefined) {
+        teamWhere.team_manager = filters.team_manager === 'true';
+      }
+      if (filters.team_approver !== undefined) {
+        teamWhere.team_approver = filters.team_approver === 'true';
+      }
+      if (!actor.head_manager) {
+        teamWhere.team = {
+          ...(filters.team !== undefined
+            ? { equals: BigInt(filters.team) }
+            : {}),
+          in: managedTeamIds,
+        };
+      }
+
+      const teamAssignments = await this.prisma.users_teams.findMany({
+        where: teamWhere,
+        orderBy: { id: 'asc' },
+      });
+      const teamIds = Array.from(
+        new Set(teamAssignments.map((assignment) => assignment.team)),
+      );
+      const teams = teamIds.length
+        ? await this.prisma.teams.findMany({
+            where: { id: { in: teamIds } },
+            select: { id: true, sector: true },
+          })
+        : [];
+      const sectorByTeamId = new Map(
+        teams.map((team) => [team.id.toString(), team.sector]),
+      );
+
+      result.push(
+        ...teamAssignments.flatMap((assignment) => {
+          const sector = sectorByTeamId.get(assignment.team.toString());
+          if (!sector) return [];
+          if (
+            filters.sector !== undefined &&
+            sector !== BigInt(filters.sector)
+          ) {
+            return [];
+          }
+          return [{
+            id: `team-${assignment.id}`,
+            type: 'team',
+            user: assignment.user.toString(),
+            sector: sector.toString(),
+            team: assignment.team.toString(),
+            sector_manager: false,
+            team_manager: assignment.team_manager,
+            team_approver: assignment.team_approver,
+          }];
+        }),
+      );
+    }
+
+    return result;
+  }
+
+  private async resolveAssignmentId(
+    id: string,
+  ): Promise<{ type: AssignmentType; id: bigint }> {
+    const typedId = /^(sector|team)-(\d+)$/.exec(id);
+    if (typedId) {
+      return { type: typedId[1] as AssignmentType, id: BigInt(typedId[2]) };
+    }
+
+    if (!/^\d+$/.test(id)) {
+      throw new BadRequestException('ID de vínculo inválido');
+    }
+
+    const numericId = BigInt(id);
+    const [sectorAssignment, teamAssignment] = await Promise.all([
+      this.prisma.users_sectors.findUnique({ where: { id: numericId } }),
+      this.prisma.users_teams.findUnique({ where: { id: numericId } }),
+    ]);
+
+    if (sectorAssignment && teamAssignment) {
+      throw new BadRequestException(
+        'ID de vínculo ambíguo; use o ID retornado com prefixo sector- ou team-',
+      );
+    }
+    if (sectorAssignment) return { type: 'sector', id: numericId };
+    if (teamAssignment) return { type: 'team', id: numericId };
+    throw new NotFoundException('Vínculo de usuário não encontrado');
   }
 }

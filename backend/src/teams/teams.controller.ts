@@ -30,7 +30,7 @@ export class TeamsController {
 
   @Delete(':id')
   @UseGuards(JwtAuthGuard)
-  remove(@Param('id') id: string) {
-    return this.teamsService.remove(id);
+  remove(@Param('id') id: string, @Req() req: any) {
+    return this.teamsService.remove(id, req.user.id);
   }
 }

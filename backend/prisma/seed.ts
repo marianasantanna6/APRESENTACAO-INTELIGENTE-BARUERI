@@ -77,22 +77,38 @@ async function main() {
     console.log("Usuário já existe:", user.name, user.email);
   }
 
-  // Vínculo usuário ↔ setor/time com team_manager=true
-  const vinculo = await prisma.users_role.findFirst({
+  // Vínculo usuário ↔ setor
+  const setorVinculo = await prisma.users_sectors.findFirst({
     where: {
       user: user.id,
       sector: setor.id,
+    },
+  });
+
+  if (!setorVinculo) {
+    await prisma.users_sectors.create({
+      data: {
+        user: user.id,
+        sector: setor.id,
+        sector_manager: false,
+      },
+    });
+    console.log("Vínculo com setor criado");
+  }
+
+  // Vínculo usuário ↔ time com team_manager=true
+  const timeVinculo = await prisma.users_teams.findFirst({
+    where: {
+      user: user.id,
       team: time.id,
     },
   });
 
-  if (!vinculo) {
-    await prisma.users_role.create({
+  if (!timeVinculo) {
+    await prisma.users_teams.create({
       data: {
         user: user.id,
-        sector: setor.id,
         team: time.id,
-        sector_manager: false,
         team_manager: true,
         team_approver: false,
       },

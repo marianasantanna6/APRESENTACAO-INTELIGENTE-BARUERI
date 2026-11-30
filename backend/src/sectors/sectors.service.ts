@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
@@ -97,22 +98,21 @@ export class SectorsService {
     }
 
     if (!actor.head_manager) {
-      const actorRoles =
-        await this.prisma.users_role.findMany({
-          where: {
-            user: authenticatedUserId,
-          },
-          select: {
-            sector: true,
-            team: true,
-            sector_manager: true,
-          },
-        });
+      const [sectorAssignments, teamAssignments] = await Promise.all([
+        this.prisma.users_sectors.findMany({
+          where: { user: authenticatedUserId },
+          select: { sector: true, sector_manager: true },
+        }),
+        this.prisma.users_teams.findMany({
+          where: { user: authenticatedUserId },
+          select: { team: true },
+        }),
+      ]);
 
       // Setores nos quais o usuário é sector-manager.
       const managedSectorIds = [
         ...new Set(
-          actorRoles
+          sectorAssignments
             .filter((role) => role.sector_manager)
             .map((role) => role.sector),
         ),
@@ -121,9 +121,7 @@ export class SectorsService {
       // Times aos quais o usuário está diretamente vinculado.
       const assignedTeamIds = [
         ...new Set(
-          actorRoles
-            .filter((role) => role.team !== null)
-            .map((role) => role.team!),
+          teamAssignments.map((role) => role.team),
         ),
       ];
 
@@ -151,6 +149,7 @@ export class SectorsService {
       // dos times aos quais o usuário está vinculado.
       const allowedSectorIds = [
         ...new Set([
+          ...sectorAssignments.map((role) => role.sector),
           ...managedSectorIds,
           ...linkedSectorIds,
         ]),
@@ -182,9 +181,37 @@ export class SectorsService {
     }));
   }
 
-  async remove(id: string) {
-    await this.prisma.sectors.delete({
-      where: { id: BigInt(id) },
+  async remove(id: string, actorId: string) {
+    const actor = await this.prisma.users.findUnique({
+      where: { id: BigInt(actorId) },
+      select: { head_manager: true },
+    });
+
+    if (!actor) {
+      throw new NotFoundException('Usuário autenticado não encontrado');
+    }
+
+    if (!actor.head_manager) {
+      throw new ForbiddenException('Apenas head-manager pode inativar setores');
+    }
+
+    if (!/^\d+$/.test(id)) {
+      throw new BadRequestException('ID de setor inválido');
+    }
+
+    const sectorId = BigInt(id);
+    const sector = await this.prisma.sectors.findUnique({
+      where: { id: sectorId },
+      select: { id: true },
+    });
+
+    if (!sector) {
+      throw new NotFoundException('Setor não encontrado');
+    }
+
+    await this.prisma.sectors.update({
+      where: { id: sectorId },
+      data: { status: false },
     });
 
     return { ok: true };

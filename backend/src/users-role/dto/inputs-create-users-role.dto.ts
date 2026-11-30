@@ -5,9 +5,9 @@ export class CreateUsersRoleDto {
   @IsInt()
   user!: number;
 
-  @IsNotEmpty()
+  @IsOptional()
   @IsInt()
-  sector!: number;
+  sector?: number;
 
   @IsOptional()
   @IsInt()

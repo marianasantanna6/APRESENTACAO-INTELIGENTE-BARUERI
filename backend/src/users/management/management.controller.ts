@@ -56,13 +56,4 @@ export class ManagementController {
     return this.managementService.remove(id, adminEmail, adminPassword);
   }
 
-  @Delete(':id/permanent')
-  permanentDelete(
-    @Param('id') id: string,
-    @Body('adminEmail') adminEmail: string,
-    @Body('adminPassword') adminPassword: string,
-    @Req() req: any,
-  ) {
-    return this.managementService.permanentDelete(id, adminEmail, adminPassword, req.user.id);
-  }
 }

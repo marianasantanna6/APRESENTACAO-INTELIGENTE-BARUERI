@@ -30,9 +30,8 @@ export class LoginService {
         ],
       },
       include: {
-        users_role: {
+        users_sectors: {
           include: {
-            teams: true,
             sectors: true,
           },
         },
@@ -60,6 +59,18 @@ export class LoginService {
 
     const token = await this.jwtService.signAsync(payload);
 
+    const teamRoles = await this.prisma.users_teams.findMany({
+      where: { user: user.id },
+    });
+    const assignedTeamIds = Array.from(
+      new Set(teamRoles.map((role) => role.team)),
+    );
+    const assignedTeams = assignedTeamIds.length
+      ? await this.prisma.teams.findMany({
+          where: { id: { in: assignedTeamIds } },
+          include: { sectors: true },
+        })
+      : [];
     const sectorsById = new Map<
       string,
       { id: string; name: string }
@@ -73,25 +84,30 @@ export class LoginService {
       }
     >();
 
-    for (const userRole of user.users_role) {
-      const sectorId = userRole.sector.toString();
+    for (const assignment of user.users_sectors) {
+      const sectorId = assignment.sector.toString();
       if (!sectorsById.has(sectorId)) {
         sectorsById.set(sectorId, {
           id: sectorId,
-          name: userRole.sectors.name,
+          name: assignment.sectors.name,
         });
       }
+    }
 
-      if (userRole.team === null || userRole.teams === null) {
-        continue;
-      }
-
-      const teamId = userRole.team.toString();
+    for (const team of assignedTeams) {
+      const teamId = team.id.toString();
+      const sectorId = team.sector.toString();
       if (!teamsById.has(teamId)) {
         teamsById.set(teamId, {
           id: teamId,
-          name: userRole.teams.name,
+          name: team.name,
           sectorId,
+        });
+      }
+      if (!sectorsById.has(sectorId)) {
+        sectorsById.set(sectorId, {
+          id: sectorId,
+          name: team.sectors.name,
         });
       }
     }
@@ -100,8 +116,8 @@ export class LoginService {
     const teams = Array.from(teamsById.values());
     const teamManagerIds = Array.from(
       new Set(
-        user.users_role.flatMap((role) =>
-          role.team_manager && role.team !== null
+        teamRoles.flatMap((role) =>
+          role.team_manager
             ? [role.team.toString()]
             : [],
         ),
@@ -109,7 +125,7 @@ export class LoginService {
     );
     const sectorManagerSectorIds = Array.from(
       new Set(
-        user.users_role.flatMap((role) =>
+        user.users_sectors.flatMap((role) =>
           role.sector_manager ? [role.sector] : [],
         ),
       ),

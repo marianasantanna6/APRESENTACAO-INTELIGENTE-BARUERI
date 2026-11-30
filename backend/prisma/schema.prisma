@@ -10,14 +10,14 @@ datasource db {
 
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model awards {
-  id            BigInt   @id @default(autoincrement())
-  project_award BigInt   @map("project-award")
+  id            BigInt    @id @default(autoincrement())
+  project_award BigInt?   @map("project-award")
   institution   String
   year          Int
   description   String?
   link          String?
-  name          String   @default("")
-  projects      projects @relation(fields: [project_award], references: [id], onDelete: Cascade)
+  name          String    @default("")
+  projects      projects? @relation(fields: [project_award], references: [id])
 }
 
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
@@ -29,7 +29,7 @@ model indicators {
   measure           String?
   source            String
   year              Int
-  projects          projects @relation(fields: [project_indicator], references: [id], onDelete: Cascade)
+  projects          projects @relation(fields: [project_indicator], references: [id])
 }
 
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
@@ -60,8 +60,8 @@ model projects {
   webp_url            String
   awards              awards[]
   indicators          indicators[]
-  users               users           @relation(fields: [user], references: [id], onUpdate: Restrict, map: "project_user_fkey")
-  teams               teams           @relation(fields: [team], references: [id], onDelete: Cascade)
+  teams               teams           @relation(fields: [team], references: [id])
+  users               users           @relation(fields: [user], references: [id], map: "project_user_fkey")
   projects_logs       projects_logs[]
 }
 
@@ -73,8 +73,8 @@ model projects_logs {
   action   String
   project  BigInt
   moment   DateTime @default(now()) @db.Timestamptz(6)
-  users    users    @relation(fields: [user], references: [id], onUpdate: Restrict, map: "log-analytics_user_fkey")
-  projects projects @relation(fields: [project], references: [id], onDelete: Cascade, map: "project-logs_project_fkey")
+  projects projects @relation(fields: [project], references: [id], map: "project-logs_project_fkey")
+  users    users    @relation(fields: [user], references: [id], map: "log-analytics_user_fkey")
 
   @@map("projects-logs")
 }
@@ -82,22 +82,23 @@ model projects_logs {
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model sectors {
-  id         BigInt       @id(map: "sector_pkey") @default(autoincrement())
-  name       String       @unique
-  teams      teams[]
-  users_role users_role[]
+  id            BigInt          @id(map: "sector_pkey") @default(autoincrement())
+  name          String          @unique
+  status        Boolean         @default(true)
+  teams         teams[]
+  users_sectors users_sectors[]
 }
 
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model teams {
-  id         BigInt       @id(map: "team_pkey") @default(autoincrement())
-  name       String
-  sector     BigInt
-  status     Boolean      @default(true)
-  projects   projects[]
-  sectors    sectors      @relation(fields: [sector], references: [id], onDelete: Cascade, map: "team_sector_fkey")
-  users_role users_role[]
+  id          BigInt        @id(map: "team_pkey") @default(autoincrement())
+  name        String
+  sector      BigInt
+  status      Boolean       @default(true)
+  projects    projects[]
+  sectors     sectors       @relation(fields: [sector], references: [id], map: "team_sector_fkey")
+  users_teams users_teams[]
 }
 
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
@@ -113,22 +114,33 @@ model users {
   status        Boolean         @default(true)
   projects      projects[]
   projects_logs projects_logs[]
-  users_role    users_role[]
+  users_sectors users_sectors[]
+  users_teams   users_teams[]
 }
 
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
-model users_role {
+model users_sectors {
   id             BigInt  @id(map: "user-sector_pkey") @default(autoincrement())
   user           BigInt
   sector         BigInt
   sector_manager Boolean @default(false) @map("sector-manager")
-  team           BigInt?
-  team_manager   Boolean @default(false) @map("team-manager")
-  team_approver  Boolean @default(false) @map("team-approver")
-  sectors        sectors @relation(fields: [sector], references: [id], onDelete: Cascade, map: "user-sector_sector_fkey")
-  teams          teams?  @relation(fields: [team], references: [id])
-  users          users   @relation(fields: [user], references: [id], onDelete: Cascade, map: "users-sectors_user_fkey")
+  sectors        sectors @relation(fields: [sector], references: [id], map: "user-sector_sector_fkey")
+  users          users   @relation(fields: [user], references: [id])
 
-  @@map("users-role")
+  @@map("users-sectors")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model users_teams {
+  id            BigInt  @id(map: "Users-Teams_pkey") @default(autoincrement())
+  user          BigInt
+  team          BigInt
+  team_manager  Boolean @default(false) @map("team-manager")
+  team_approver Boolean @default(false) @map("team-approver")
+  teams         teams   @relation(fields: [team], references: [id], map: "Users-Teams_team_fkey")
+  users         users   @relation(fields: [user], references: [id], map: "Users-Teams_user_fkey")
+
+  @@map("users-teams")
 }

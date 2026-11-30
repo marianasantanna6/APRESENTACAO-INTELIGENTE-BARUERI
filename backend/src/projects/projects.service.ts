@@ -240,7 +240,7 @@ export class ProjectsService {
       }
 
       const userRole =
-        await this.prisma.users_role.findFirst({
+        await this.prisma.users_teams.findFirst({
           where: {
             user: authenticatedUserId,
             team: teamId,
@@ -283,7 +283,7 @@ export class ProjectsService {
     }
 
     const userRole =
-      await this.prisma.users_role.findFirst({
+      await this.prisma.users_teams.findFirst({
         where: {
           user: authenticatedUserId,
           team: lastProject.team,
@@ -644,7 +644,7 @@ export class ProjectsService {
           }
 
           const userRole =
-            await tx.users_role.findFirst({
+            await tx.users_teams.findFirst({
               where: {
                 user: authenticatedUserId,
                 team: teamId,
@@ -776,7 +776,7 @@ export class ProjectsService {
         }
 
         const userRole =
-          await tx.users_role.findFirst({
+          await tx.users_teams.findFirst({
             where: {
               user: authenticatedUserId,
               team: lastProject.team,
@@ -911,7 +911,7 @@ export class ProjectsService {
     }
 
     const userRole =
-      await this.prisma.users_role.findFirst({
+      await this.prisma.users_teams.findFirst({
         where: {
           user: BigInt(userId),
           team: project.team,
@@ -972,41 +972,63 @@ export class ProjectsService {
         });
 
         if (dto.awards !== undefined) {
-          await tx.awards.deleteMany({
+          const currentAwards = await tx.awards.findMany({
             where: { project_award: project.id },
+            orderBy: { id: 'asc' },
+            select: { id: true },
           });
 
-          if (dto.awards.length > 0) {
-            await tx.awards.createMany({
-              data: dto.awards.map((award) => ({
-                project_award: project.id,
-                name: award.name ?? '',
-                institution: award.institution,
-                year: award.year,
-                description: award.description,
-                link: award.link,
-              })),
-            });
+          for (const [index, award] of dto.awards.entries()) {
+            const data = {
+              name: award.name ?? '',
+              institution: award.institution,
+              year: award.year,
+              description: award.description,
+              link: award.link,
+            };
+
+            if (currentAwards[index]) {
+              await tx.awards.update({
+                where: { id: currentAwards[index].id },
+                data,
+              });
+            } else {
+              await tx.awards.create({
+                data: { project_award: project.id, ...data },
+              });
+            }
           }
+
         }
 
         if (dto.indicators !== undefined) {
-          await tx.indicators.deleteMany({
+          const currentIndicators = await tx.indicators.findMany({
             where: { project_indicator: project.id },
+            orderBy: { id: 'asc' },
+            select: { id: true },
           });
 
-          if (dto.indicators.length > 0) {
-            await tx.indicators.createMany({
-              data: dto.indicators.map((indicator) => ({
-                project_indicator: project.id,
-                label: indicator.label,
-                value: indicator.value,
-                measure: indicator.measure,
-                source: indicator.source,
-                year: indicator.year,
-              })),
-            });
+          for (const [index, indicator] of dto.indicators.entries()) {
+            const data = {
+              label: indicator.label,
+              value: indicator.value,
+              measure: indicator.measure,
+              source: indicator.source,
+              year: indicator.year,
+            };
+
+            if (currentIndicators[index]) {
+              await tx.indicators.update({
+                where: { id: currentIndicators[index].id },
+                data,
+              });
+            } else {
+              await tx.indicators.create({
+                data: { project_indicator: project.id, ...data },
+              });
+            }
           }
+
         }
 
         await tx.projects_logs.create({
@@ -1035,7 +1057,7 @@ export class ProjectsService {
     }
 
     const approver =
-      await this.prisma.users_role.findFirst({
+      await this.prisma.users_teams.findFirst({
         where: {
           user: BigInt(userId),
           team: project.team,
@@ -1092,7 +1114,7 @@ export class ProjectsService {
     }
 
     const approver =
-      await this.prisma.users_role.findFirst({
+      await this.prisma.users_teams.findFirst({
         where: {
           user: BigInt(userId),
           team: project.team,
@@ -1149,7 +1171,7 @@ export class ProjectsService {
     }
 
     const approver =
-      await this.prisma.users_role.findFirst({
+      await this.prisma.users_teams.findFirst({
         where: {
           user: BigInt(userId),
           team: project.team,
@@ -1340,21 +1362,20 @@ export class ProjectsService {
     if (filters.mine === 'true') {
       where.user = authenticatedUserId;
     } else if (!authenticatedUser.head_manager) {
-      const allRoles =
-        await this.prisma.users_role.findMany({
+      const [sectorAssignments, teamAssignments] = await Promise.all([
+        this.prisma.users_sectors.findMany({
           where: { user: authenticatedUserId },
-          select: {
-            sector: true,
-            team: true,
-            sector_manager: true,
-            team_manager: true,
-            team_approver: true,
-          },
-        });
+          select: { sector: true, sector_manager: true },
+        }),
+        this.prisma.users_teams.findMany({
+          where: { user: authenticatedUserId },
+          select: { team: true, team_manager: true, team_approver: true },
+        }),
+      ]);
 
       const sectorIds = Array.from(
         new Set(
-          allRoles.flatMap((role) =>
+          sectorAssignments.flatMap((role) =>
             role.sector_manager ? [role.sector] : [],
           ),
         ),
@@ -1362,8 +1383,8 @@ export class ProjectsService {
 
       const managedTeamIds = Array.from(
         new Set(
-          allRoles.flatMap((role) =>
-            role.team_manager && role.team !== null
+          teamAssignments.flatMap((role) =>
+            role.team_manager
               ? [role.team]
               : [],
           ),
@@ -1372,8 +1393,8 @@ export class ProjectsService {
 
       const approverTeamIds = Array.from(
         new Set(
-          allRoles.flatMap((role) =>
-            role.team_approver && role.team !== null
+          teamAssignments.flatMap((role) =>
+            role.team_approver
               ? [role.team]
               : [],
           ),

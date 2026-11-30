@@ -1,4 +1,10 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
 import { PrismaService } from '../../prisma/prisma.service';
 import { normalizeCpf, normalizeText } from '../../common/normalizer';
@@ -8,12 +14,21 @@ import {
 } from '../../common/profile-picture-storage';
 import { CreateRegisterDto } from './dto/inputs-register.dto';
 
+type CreatedUser = {
+  id: string;
+  name: string;
+  email: string;
+};
+
 @Injectable()
 export class RegisterService {
-  constructor(
-    private readonly prisma: PrismaService,
-  ) { }
-  async create(dto: CreateRegisterDto, actorId: string) {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async create(dtos: CreateRegisterDto[], actorId: string): Promise<CreatedUser[]> {
+    if (dtos.length === 0) {
+      throw new BadRequestException('Informe ao menos um usuário');
+    }
+
     const actor = await this.prisma.users.findUnique({
       where: { id: BigInt(actorId) },
     });
@@ -28,53 +43,99 @@ export class RegisterService {
       );
     }
 
-    const cpf = normalizeCpf(dto.cpf);
-    const email = normalizeText(dto.email);
+    const normalizedUsers = dtos.map((dto) => ({
+      dto,
+      email: normalizeText(dto.email),
+      cpf: normalizeCpf(dto.cpf),
+    }));
 
-    if (!email.endsWith('@barueri.sp.gov.br')) {
+    const emails = normalizedUsers.map((user) => user.email);
+    const cpfs = normalizedUsers.map((user) => user.cpf);
+
+    if (
+      new Set(emails).size !== emails.length ||
+      new Set(cpfs).size !== cpfs.length
+    ) {
+      throw new ConflictException(
+        'A lista contém email ou CPF repetido',
+      );
+    }
+
+    if (emails.some((email) => !email.endsWith('@barueri.sp.gov.br'))) {
       throw new BadRequestException(
         'Apenas emails @barueri.sp.gov.br podem ser cadastrados',
       );
     }
 
-    const existingUser = await this.prisma.users.findFirst({
-      where: { OR: [{ email }, { cpf }] }
+    const existingUsers = await this.prisma.users.findMany({
+      where: {
+        OR: [{ email: { in: emails } }, { cpf: { in: cpfs } }],
+      },
+      select: { email: true, cpf: true },
     });
-    if (existingUser) {
-      throw new ConflictException('CPF ou email já cadastrado');
+
+    if (existingUsers.length > 0) {
+      throw new ConflictException(
+        'Um ou mais CPFs ou emails já estão cadastrados',
+      );
     }
 
-    const hashedPassword = await bcrypt.hash(
-      dto.password, 10
+    const usersToCreate = await Promise.all(
+      normalizedUsers.map(async ({ dto, email, cpf }) => ({
+        name: dto.name,
+        email,
+        cpf,
+        password: await bcrypt.hash(dto.password, 10),
+        photo: dto.photo ?? null,
+      })),
     );
-    const uploadedPhoto = dto.photo?.startsWith('data:')
-      ? await uploadProfilePicture(dto.photo)
-      : undefined;
 
-    let user;
+    const uploadedPhotoPaths: string[] = [];
+
     try {
-      user = await this.prisma.users.create({
-        data: {
-          name: dto.name,
-          email,
-          password: hashedPassword,
-          cpf,
-          photo: uploadedPhoto?.publicUrl ?? dto.photo,
-        },
-        select: { id: true, name: true, email: true },
-      });
+      for (const user of usersToCreate) {
+        if (user.photo?.startsWith('data:')) {
+          const uploadedPhoto = await uploadProfilePicture(user.photo);
+          uploadedPhotoPaths.push(uploadedPhoto.path);
+          user.photo = uploadedPhoto.publicUrl;
+        }
+      }
+
+      const createdUsers = await this.prisma.$transaction(async (tx) =>
+        Promise.all(
+          usersToCreate.map((user) =>
+            tx.users.create({
+              data: user,
+              select: { id: true, name: true, email: true },
+            }),
+          ),
+        ),
+      );
+
+      return createdUsers.map((user) => ({
+        id: user.id.toString(),
+        name: user.name,
+        email: user.email,
+      }));
     } catch (error) {
-      if (uploadedPhoto) {
-        await deleteProfilePicture(uploadedPhoto.path).catch(() => undefined);
+      await Promise.all(
+        uploadedPhotoPaths.map((path) =>
+          deleteProfilePicture(path).catch(() => undefined),
+        ),
+      );
+
+      if (
+        typeof error === 'object' &&
+        error !== null &&
+        'code' in error &&
+        error.code === 'P2002'
+      ) {
+        throw new ConflictException(
+          'Um ou mais CPFs ou emails já estão cadastrados',
+        );
       }
 
       throw error;
     }
-
-    return {
-      id: user.id.toString(),
-      name: user.name,
-      email: user.email,
-    };
   }
 }

@@ -33,7 +33,7 @@ export class SectorsController {
 
   @Delete(':id')
   @UseGuards(JwtAuthGuard)
-  remove(@Param('id') id: string) {
-    return this.sectorsService.remove(id);
+  remove(@Param('id') id: string, @Req() req: any) {
+    return this.sectorsService.remove(id, req.user.id);
   }
 }

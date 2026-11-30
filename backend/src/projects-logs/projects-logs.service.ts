@@ -83,27 +83,26 @@ export class ProjectsLogsService {
       return this.getLogs(where);
     }
 
-    const roles = await this.prisma.users_role.findMany({
-      where: { user: actor },
-      select: {
-        sector: true,
-        team: true,
-        sector_manager: true,
-        team_manager: true,
-      },
-    });
+    const [sectorRoles, teamRoles] = await Promise.all([
+      this.prisma.users_sectors.findMany({
+        where: { user: actor, sector_manager: true },
+        select: { sector: true },
+      }),
+      this.prisma.users_teams.findMany({
+        where: { user: actor, team_manager: true },
+        select: { team: true },
+      }),
+    ]);
 
     const managedSectorIds = new Set<string>();
     const managedTeamIds = new Set<string>();
 
-    for (const role of roles) {
-      if (role.sector_manager) {
-        managedSectorIds.add(role.sector.toString());
-      }
+    for (const role of sectorRoles) {
+      managedSectorIds.add(role.sector.toString());
+    }
 
-      if (role.team_manager && role.team !== null) {
-        managedTeamIds.add(role.team.toString());
-      }
+    for (const role of teamRoles) {
+      managedTeamIds.add(role.team.toString());
     }
 
     const isManager =

@@ -1,5 +1,6 @@
 
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
@@ -35,7 +36,7 @@ export class TeamsService {
     }
 
     if (!actor.head_manager) {
-      const actorRole = await this.prisma.users_role.findFirst({
+      const actorRole = await this.prisma.users_sectors.findFirst({
         where: {
           user: BigInt(actorId),
           sector: BigInt(dto.sector),
@@ -115,33 +116,26 @@ export class TeamsService {
     }
 
     if (!actor.head_manager) {
-      const actorRoles =
-        await this.prisma.users_role.findMany({
+      const [sectorRoles, teamRoles] = await Promise.all([
+        this.prisma.users_sectors.findMany({
           where: {
             user: BigInt(actorId),
-          },
-          select: {
-            sector: true,
-            team: true,
             sector_manager: true,
           },
-        });
+          select: { sector: true },
+        }),
+        this.prisma.users_teams.findMany({
+          where: { user: BigInt(actorId) },
+          select: { team: true },
+        }),
+      ]);
 
-      const sectorIds = [
-        ...new Set(
-          actorRoles
-            .filter((role) => role.sector_manager)
-            .map((role) => role.sector),
-        ),
-      ];
-
-      const assignedTeamIds = [
-        ...new Set(
-          actorRoles
-            .filter((role) => role.team !== null)
-            .map((role) => role.team!),
-        ),
-      ];
+      const sectorIds = Array.from(
+        new Set(sectorRoles.map((role) => role.sector)),
+      );
+      const assignedTeamIds = Array.from(
+        new Set(teamRoles.map((role) => role.team)),
+      );
 
       const scopeConditions: any[] = [];
 
@@ -184,12 +178,54 @@ export class TeamsService {
       name: team.name,
       sectorId: team.sector.toString(),
       sectorName: team.sectors.name,
+      status: team.status,
     }));
   }
 
-  async remove(id: string) {
-    await this.prisma.teams.delete({
-      where: { id: BigInt(id) },
+  async remove(id: string, actorId: string) {
+    if (!/^\d+$/.test(id)) {
+      throw new BadRequestException('ID de time inválido');
+    }
+
+    const actor = await this.prisma.users.findUnique({
+      where: { id: BigInt(actorId) },
+      select: { head_manager: true },
+    });
+
+    if (!actor) {
+      throw new NotFoundException('Usuário autenticado não encontrado');
+    }
+
+    const teamId = BigInt(id);
+    const team = await this.prisma.teams.findUnique({
+      where: { id: teamId },
+      select: { id: true, sector: true },
+    });
+
+    if (!team) {
+      throw new NotFoundException('Time não encontrado');
+    }
+
+    if (!actor.head_manager) {
+      const actorRole = await this.prisma.users_sectors.findFirst({
+        where: {
+          user: BigInt(actorId),
+          sector: team.sector,
+          sector_manager: true,
+        },
+        select: { id: true },
+      });
+
+      if (!actorRole) {
+        throw new ForbiddenException(
+          'Apenas head-manager ou sector-manager do setor pode inativar times',
+        );
+      }
+    }
+
+    await this.prisma.teams.update({
+      where: { id: teamId },
+      data: { status: false },
     });
 
     return { ok: true };
