@@ -12,6 +12,7 @@ def build_llm(model: str = DEFAULT_GEMINI_MODEL) -> ChatGoogleGenerativeAI:
         model=model,
         api_key=GEMINI_API_KEY,
         timeout=GEMINI_TIMEOUT_MS / 1000,
-        # A decisão de retry fica na camada de pesquisa para controlar alternância de modelo e backoff.
-        max_retries=1,
+        # A decisão de retry fica só na camada de pesquisa (main.py), que controla alternância de
+        # modelo, backoff e o gasto da cota; aqui cada chamada é um único pedido ao Gemini.
+        max_retries=0,
     )

@@ -21,6 +21,7 @@ from config.settings import (
     GEMINI_FALLBACK_MODELS,
     GEMINI_MAX_ATTEMPTS,
     GEMINI_MAX_RETRY_DELAY_SECONDS,
+    GEMINI_OVERLOAD_RETRIES,
     OUTPUT_DIR,
 )
 from services.claim_service import build_claim_evidence
@@ -166,6 +167,27 @@ def _transient_gemini_error(exc: Exception) -> bool:
         }
         for item in _exception_chain(exc)
     )
+
+
+def _retry_policy(ainda_da_tempo):
+    '''Decide, para uma chamada, se um erro do Gemini merece nova tentativa.
+
+    - limite por minuto (429 com retryDelay curto): repete, como antes;
+    - sobrecarga ou lentidão (5xx, tempo esgotado): repete no máximo GEMINI_OVERLOAD_RETRIES
+      vezes, porque no plano gratuito cada pedido recusado também gasta a cota diária;
+    - nada se repete quando não há mais tempo para outra chamada.
+    '''
+    sobrecargas = {"n": 0}
+
+    def pode_repetir(exc: Exception) -> bool:
+        if not _transient_gemini_error(exc) or not ainda_da_tempo():
+            return False
+        if _gemini_hit_quota(exc):
+            return True
+        sobrecargas["n"] += 1
+        return sobrecargas["n"] <= GEMINI_OVERLOAD_RETRIES
+
+    return pode_repetir
 
 
 def _gemini_retry_after(exc: Exception) -> float | None:
@@ -323,8 +345,9 @@ def generate_research(
             try:
                 resposta = call_with_retry(
                     lambda: chain.invoke(entradas),
-                    # Repete erros temporários só enquanto houver tempo para outra chamada.
-                    retryable_exception=lambda exc: _transient_gemini_error(exc) and _ainda_da_tempo(),
+                    # Repete erros temporários só enquanto houver tempo para outra chamada e,
+                    # em sobrecarga, no máximo GEMINI_OVERLOAD_RETRIES vezes (cada pedido gasta cota).
+                    retryable_exception=_retry_policy(_ainda_da_tempo),
                     retryable_result=lambda _: False,
                     retry_after_exception=_gemini_retry_after,
                     attempts=GEMINI_MAX_ATTEMPTS,
