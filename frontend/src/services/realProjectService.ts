@@ -10,6 +10,7 @@ import type {
   UpdateProjectPayload,
 } from "../types/project";
 import type { ProjectServiceContract } from "./projectService";
+import { toDateInputValue } from "../lib/dateOnly";
 
 // Mapeamento status numérico (banco) → string (frontend)
 function mapStatus(s: number): ProjectStatus {
@@ -73,7 +74,7 @@ function toFull(p: ApiProject): InstitutionalProject {
     keywords: p.keywords,
     targetAudience: p.audience ? [p.audience] : [],
     status: mapStatus(p.status),
-    implementationDate: p.implementation_date ?? "",
+    implementationDate: toDateInputValue(p.implementation_date),
     indicators: p.indicators.map((ind, i) => ({
       id: `ind-${i}`,
       label: ind.label,

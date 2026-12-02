@@ -30,6 +30,7 @@ import {
   headerNavDividerClass,
   headerNavPillClass,
 } from "../../components/headerNav";
+import { formatDateOnly, toDateInputValue } from "../../lib/dateOnly";
 
 // ─── Tipos da API ─────────────────────────────────────────────────────────────
 
@@ -241,7 +242,7 @@ export default function TeamsPage() {
             theme: p.theme ?? "",
             audience: p.audience ?? "",
             technologies: p.technologies,
-            implementationDate: p.implementation_date ?? "",
+            implementationDate: toDateInputValue(p.implementation_date),
             keywords: p.keywords,
             sources: p.source.map((s) => s.url),
             awards: p.awards.map((a) => ({
@@ -573,7 +574,7 @@ function DetailModal({
                 { label: "Secretaria Principal", value: p.mainDepartment, icon: <FiLayers className="h-3.5 w-3.5 text-[#6b7280]" /> },
                 { label: "Submetido por", value: p.submittedBy, icon: <FiUser className="h-3.5 w-3.5 text-[#6b7280]" /> },
                 { label: "Data de envio", value: fmtDate(p.submittedAt), icon: <FiClock className="h-3.5 w-3.5 text-[#6b7280]" /> },
-                { label: "Implementação prevista", value: fmtDate(p.implementationDate), icon: <FiZap className="h-3.5 w-3.5 text-[#6b7280]" /> },
+                { label: "Implementação", value: formatDateOnly(p.implementationDate, { day: "2-digit", month: "short", year: "numeric" }) ?? "Não informada", icon: <FiZap className="h-3.5 w-3.5 text-[#6b7280]" /> },
               ].map(({ label, value, icon }) => (
                 <div key={label}>
                   <p className="mb-0.5 text-[0.68rem] font-bold uppercase tracking-wide text-[#9ca3af]">{label}</p>

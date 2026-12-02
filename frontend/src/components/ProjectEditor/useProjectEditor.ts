@@ -50,7 +50,8 @@ function emptyDraft(userId: string, department: string): InstitutionalProject {
     keywords: [],
     targetAudience: [],
     status: "draft",
-    implementationDate: now.slice(0, 10),
+    // Começa vazio: a maioria dos projetos já existe há anos, e a data de hoje entrava por engano.
+    implementationDate: "",
     indicators: [],
     images: [],
     videos: [],

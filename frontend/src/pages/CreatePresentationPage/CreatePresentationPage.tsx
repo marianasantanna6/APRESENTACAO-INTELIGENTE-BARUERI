@@ -44,6 +44,7 @@ import type { EventType } from "../../types/institutionalPresentation";
 import type { ProjectCategory } from "../../types/project";
 import { authFetch } from "../../lib/apiClient";
 import { ROUTE_PATHS } from "../../router/paths";
+import { toDateInputValue } from "../../lib/dateOnly";
 
 // ─── Dados estáticos ─────────────────────────────────────────────────────────
 
@@ -185,7 +186,7 @@ function CreatePresentationPage() {
           keywords: project.keywords,
           mainDepartment: project.main_department ?? "",
           relatedDepartments: project.related_departments,
-          implementationDate: project.implementation_date ?? "",
+          implementationDate: toDateInputValue(project.implementation_date),
           officialLinks: project.source.map((s) => ({ id: s.url, url: s.url, label: s.name, type: "portal" as const })),
           awards: project.awards.map((a) => ({
             id: a.institution + a.year,

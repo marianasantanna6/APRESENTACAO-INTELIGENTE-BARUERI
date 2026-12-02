@@ -13,6 +13,7 @@ import {
 import type { InstitutionalProject, ProjectSummary } from "../../types/project";
 import { ProjectCategoryBadge } from "./ProjectCategoryBadge";
 import { ProjectStatusBadge } from "./ProjectStatusBadge";
+import { formatDateOnly } from "../../lib/dateOnly";
 
 type Props = {
   project: InstitutionalProject;
@@ -325,10 +326,12 @@ export function ProjectViewModal({ project, allProjects = [], canEdit = false, o
           {/* Metadados */}
           <section className="border-t border-[#f0f1f5] pt-4">
             <div className="flex flex-wrap gap-x-6 gap-y-1 text-[0.78rem] text-[#9ca3af]">
-              <span className="inline-flex items-center gap-1">
-                <FiCalendar className="h-3 w-3" />
-                Implementado em {formatDate(project.implementationDate)}
-              </span>
+              {formatDateOnly(project.implementationDate) ? (
+                <span className="inline-flex items-center gap-1">
+                  <FiCalendar className="h-3 w-3" />
+                  Implementado em {formatDateOnly(project.implementationDate)}
+                </span>
+              ) : null}
               <span className="inline-flex items-center gap-1">
                 <FiCalendar className="h-3 w-3" />
                 Atualizado em {formatDate(project.lastUpdatedAt)}
