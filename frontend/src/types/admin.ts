@@ -55,6 +55,10 @@ export type EmployeeDirectoryEntry = {
   email: string;
   department: string;
   team: string;
+  /** Todos os times visíveis da pessoa (pode estar em vários); `team` é o resumo exibido. */
+  teams?: string[];
+  /** Setores desses times. */
+  departments?: string[];
   accessLevel: UserAccessLevel;
   status: AccountStatus;
 };

@@ -82,18 +82,27 @@ export function AdminConsoleProvider({ children }: PropsWithChildren) {
           levelAcess: t.level_acess,
         })));
         setEmployeesState(users.map((u) => {
-          // Prefere o vínculo com time; o vínculo só com setor não tem equipe para exibir.
-          const userTeam = userTeams.find((ut) => ut.user === u.id && ut.team)
-            ?? userTeams.find((ut) => ut.user === u.id);
-          const team = userTeam?.team ? teams.find((t) => t.id === userTeam.team) : null;
-          const sectorFallback = userTeam && !team ? sectors.find((s) => s.id === userTeam.sector) : null;
+          // Uma pessoa pode estar em vários times: guarda todos, para o filtro por time
+          // achar quem está em mais de um (antes só o primeiro vínculo era considerado).
+          const links = userTeams.filter((ut) => ut.user === u.id);
+          const userTeamsList = links
+            .flatMap((ut) => (ut.team ? teams.filter((t) => t.id === ut.team) : []))
+            .filter((t, i, arr) => arr.findIndex((o) => o.id === t.id) === i)
+            .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+          const sectorOnly = links
+            .flatMap((ut) => (!ut.team && ut.sector ? sectors.filter((s) => s.id === ut.sector) : []))
+            .map((s) => s.name);
+          const departments = Array.from(new Set([...userTeamsList.map((t) => t.sectorName), ...sectorOnly]));
+          const teamNames = userTeamsList.map((t) => t.name);
           return {
             id: u.id,
             name: u.name,
             email: u.email,
-            department: team?.sectorName ?? sectorFallback?.name ?? "",
-            team: team?.name ?? "",
-            accessLevel: mapAccessLevel(team?.level_acess ?? 0),
+            department: departments.join(", "),
+            team: teamNames.join(", "),
+            teams: teamNames,
+            departments,
+            accessLevel: mapAccessLevel(Math.max(0, ...userTeamsList.map((t) => t.level_acess ?? 0))),
             status: (u.status ? "active" : "inactive") as "active" | "inactive",
           };
         }));
