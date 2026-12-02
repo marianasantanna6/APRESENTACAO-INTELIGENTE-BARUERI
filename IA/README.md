@@ -139,7 +139,7 @@ A conversão usa o **LibreOffice** em modo headless (PPTX → PDF) e o `pypdfium
 - LibreOffice instalado (`soffice` no `PATH`, no caminho padrão do Windows/Linux, ou em `LIBREOFFICE_PATH`). No Debian/Ubuntu: `apt-get install -y libreoffice-impress`.
 - Fonte **Montserrat** instalada no sistema (títulos dos slides); sem ela o LibreOffice usa outra fonte nas imagens. No Linux, copie os `.ttf` para `/usr/local/share/fonts/` e rode `fc-cache -f`.
 
-Se o LibreOffice não estiver disponível ou a conversão falhar, a geração continua: `slide_images` vem vazio, um aviso é adicionado a `presentation.limitacoes` e a interface volta a exibir os cards montados a partir do JSON. A conversão leva cerca de 10–25 s por apresentação; o backend usa timeout de 240 s em `POST /research`.
+Se uma conversão falhar (LibreOffice travado, PDF incompleto), a IA encerra o processo e tenta de novo com um perfil limpo: até 3 tentativas de no máximo 90 s cada, somando no máximo 150 s, para caber no tempo que o backend espera em `POST /research` (6 min). Só se todas falharem, ou se o LibreOffice não estiver instalado, a geração continua sem imagens: `slide_images` vem vazio, um aviso é adicionado a `presentation.limitacoes` e a interface volta a exibir os cards montados a partir do JSON. A conversão leva cerca de 10–25 s por apresentação.
 
 O backend chama `http://127.0.0.1:8000` quando ambos estão no mesmo host. Em contêineres ou hospedagem separada, deve usar o nome/endereço privado definido pela equipe de implantação; não existe variável de ambiente de URL de backend ou frontend no código Python.
 

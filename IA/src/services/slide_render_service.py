@@ -14,6 +14,7 @@ import os
 import shutil
 import subprocess
 import tempfile
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -22,7 +23,13 @@ from pptx import Presentation
 
 SLIDE_IMAGE_WIDTH_PX = 1920
 SLIDE_IMAGE_QUALITY = 90
-CONVERSION_TIMEOUT_SECONDS = 180
+# Uma conversão normal leva de 10 a 25 s. O backend espera a IA por até 6 min no total,
+# então as tentativas somadas ficam limitadas a RENDER_TOTAL_BUDGET_SECONDS.
+CONVERSION_TIMEOUT_SECONDS = 90
+RENDER_MAX_ATTEMPTS = 3
+RENDER_TOTAL_BUDGET_SECONDS = 150
+RENDER_MIN_ATTEMPT_SECONDS = 20
+RENDER_RETRY_PAUSE_SECONDS = 2
 
 _SOFFICE_CANDIDATES = [
     r"C:\Program Files\LibreOffice\program\soffice.exe",
@@ -56,7 +63,22 @@ def find_soffice() -> str | None:
     return None
 
 
-def _convert_to_pdf(soffice: str, pptx_path: Path, workdir: Path) -> Path:
+def _kill_tree(process: subprocess.Popen) -> None:
+    '''Encerra o soffice e os filhos (no Windows, o soffice.exe abre um soffice.bin à parte).'''
+    if os.name == "nt":
+        subprocess.run(
+            ["taskkill", "/F", "/T", "/PID", str(process.pid)],
+            capture_output=True, check=False,
+        )
+    else:
+        process.kill()
+    try:
+        process.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        pass
+
+
+def _convert_to_pdf(soffice: str, pptx_path: Path, workdir: Path, timeout: float) -> Path:
     # Perfil de usuário isolado: permite conversões simultâneas e não depende do perfil do servidor.
     profile = (workdir / "perfil_libreoffice").resolve()
     command = [
@@ -67,13 +89,16 @@ def _convert_to_pdf(soffice: str, pptx_path: Path, workdir: Path) -> Path:
         "--outdir", str(workdir),
         str(pptx_path),
     ]
-    completed = subprocess.run(
-        command, capture_output=True, timeout=CONVERSION_TIMEOUT_SECONDS, check=False,
-    )
+    process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    try:
+        stdout, stderr = process.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        _kill_tree(process)
+        raise
     pdf = workdir / f"{pptx_path.stem}.pdf"
     if not pdf.is_file():
-        details = (completed.stderr or completed.stdout or b"").decode("utf-8", "ignore").strip()
-        raise RuntimeError(f"o LibreOffice não gerou o PDF (código {completed.returncode}). {details[:300]}")
+        details = (stderr or stdout or b"").decode("utf-8", "ignore").strip()
+        raise RuntimeError(f"o LibreOffice não gerou o PDF (código {process.returncode}). {details[:300]}")
     return pdf
 
 
@@ -97,26 +122,20 @@ def _pdf_to_images(pdf_path: Path, output_dir: Path) -> list[Path]:
     return images
 
 
-def render_presentation_images(pptx_path: str | Path, output_dir: str | Path) -> SlideRenderResult:
-    '''Gera ``apresentacao.pdf`` e ``slide_NN.webp`` em ``output_dir`` a partir do PPTX.'''
-    pptx_path = Path(pptx_path).resolve()
-    output_dir = Path(output_dir)
-    soffice = find_soffice()
-    if soffice is None:
-        return SlideRenderResult(error=(
-            "LibreOffice não encontrado no servidor (instale-o ou defina LIBREOFFICE_PATH)"
-        ))
+def _render_once(soffice: str, pptx_path: Path, output_dir: Path, timeout: float) -> SlideRenderResult:
+    '''Uma tentativa completa: PPTX → PDF → imagens, conferindo o número de slides.'''
     if output_dir.exists():
-        shutil.rmtree(output_dir)
-    output_dir.mkdir(parents=True)
+        shutil.rmtree(output_dir, ignore_errors=True)
+    output_dir.mkdir(parents=True, exist_ok=True)
     try:
-        with tempfile.TemporaryDirectory(prefix="render_slides_") as tmp:
-            pdf_tmp = _convert_to_pdf(soffice, pptx_path, Path(tmp))
+        # ignore_cleanup_errors: um LibreOffice travado pode segurar arquivos do perfil temporário.
+        with tempfile.TemporaryDirectory(prefix="render_slides_", ignore_cleanup_errors=True) as tmp:
+            pdf_tmp = _convert_to_pdf(soffice, pptx_path, Path(tmp), timeout)
             pdf_path = output_dir / "apresentacao.pdf"
             shutil.move(str(pdf_tmp), pdf_path)
         images = _pdf_to_images(pdf_path, output_dir)
     except subprocess.TimeoutExpired:
-        return SlideRenderResult(error=f"a conversão excedeu {CONVERSION_TIMEOUT_SECONDS} s")
+        return SlideRenderResult(error=f"a conversão excedeu {round(timeout)} s")
     except Exception as exc:  # conversão é complementar: nunca derruba a geração
         return SlideRenderResult(error=f"{type(exc).__name__}: {exc}")
 
@@ -127,3 +146,36 @@ def render_presentation_images(pptx_path: str | Path, output_dir: str | Path) ->
             error=f"o PDF tem {len(images)} páginas, mas o PPTX tem {expected} slides",
         )
     return SlideRenderResult(pdf_path=pdf_path, images=images)
+
+
+def render_presentation_images(pptx_path: str | Path, output_dir: str | Path) -> SlideRenderResult:
+    '''Gera ``apresentacao.pdf`` e ``slide_NN.webp`` em ``output_dir`` a partir do PPTX.
+
+    Se uma tentativa falhar (LibreOffice travado, PDF incompleto etc.), tenta de novo com um
+    perfil limpo, até ``RENDER_MAX_ATTEMPTS`` vezes e dentro de ``RENDER_TOTAL_BUDGET_SECONDS``,
+    para não estourar o tempo que o backend espera pela IA.
+    '''
+    pptx_path = Path(pptx_path).resolve()
+    output_dir = Path(output_dir)
+    soffice = find_soffice()
+    if soffice is None:
+        return SlideRenderResult(error=(
+            "LibreOffice não encontrado no servidor (instale-o ou defina LIBREOFFICE_PATH)"
+        ))
+
+    started = time.monotonic()
+    errors: list[str] = []
+    for attempt in range(1, RENDER_MAX_ATTEMPTS + 1):
+        remaining = RENDER_TOTAL_BUDGET_SECONDS - (time.monotonic() - started)
+        if remaining < RENDER_MIN_ATTEMPT_SECONDS:
+            break
+        result = _render_once(soffice, pptx_path, output_dir, min(CONVERSION_TIMEOUT_SECONDS, remaining))
+        if result.ok:
+            if attempt > 1:
+                print(f"[INFO] Imagens dos slides geradas na tentativa {attempt}.")
+            return result
+        errors.append(f"tentativa {attempt}: {result.error}")
+        print(f"[AVISO] Conversão dos slides em imagens falhou ({errors[-1]}).")
+        time.sleep(RENDER_RETRY_PAUSE_SECONDS)
+
+    return SlideRenderResult(error="; ".join(errors) or "sem tempo para converter os slides")
