@@ -12,6 +12,16 @@ export class LoginService {
   ) { }
 
   async login(login: string, password: string) {
+    // Corpo ausente ou campos que não são texto: responde como credencial inválida (antes, 500).
+    if (
+      typeof login !== 'string' ||
+      typeof password !== 'string' ||
+      !login.trim() ||
+      !password
+    ) {
+      throw new UnauthorizedException('Email ou CPF inválidos');
+    }
+
     const normalizedLoginEmail = normalizeText(login);
     const normalizedLoginCpf = normalizeCpf(login);
 

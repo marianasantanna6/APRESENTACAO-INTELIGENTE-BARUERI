@@ -41,16 +41,18 @@ DEFAULT_REQUEST_HEADERS = {
     "User-Agent": "ApresentacaoInteligenteBarueri/1.1 (research integration; contact: administrator)"
 }
 DEFAULT_REQUEST_TIMEOUT = 20
-DEFAULT_GEMINI_MODEL = os.getenv("GEMINI_MODEL") or "gemini-3.6-flash"
+# Em 01/12/2026, numa tarefa de 7 slides: 3.7-flash 33 s, 3.8-flash 161 s, 3.6-flash 269 s.
+DEFAULT_GEMINI_MODEL = os.getenv("GEMINI_MODEL") or "gemini-3.7-flash"
 GEMINI_FALLBACK_MODELS = [
     model.strip()
     for model in os.getenv(
-        "GEMINI_FALLBACK_MODELS", "gemini-3-flash-preview"
+        "GEMINI_FALLBACK_MODELS", "gemini-3.8-flash,gemini-3.6-flash,gemini-3.5-flash"
     ).split(",")
     if model.strip()
 ]
 if not GEMINI_FALLBACK_MODELS:
-    GEMINI_FALLBACK_MODELS = ["gemini-3-flash-preview"]
+    # gemini-3-flash-preview foi descontinuado (HTTP 404 em 01/12/2026).
+    GEMINI_FALLBACK_MODELS = ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash"]
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 
 # URI PostgreSQL obtida em Supabase > Settings > Database > Connection string.
@@ -61,7 +63,9 @@ EMBEDDING_DIMENSIONS = int(os.getenv("EMBEDDING_DIMENSIONS") or "1536")
 
 RESEARCH_VECTOR_DIMENSIONS = 1536
 GEMINI_MAX_ATTEMPTS = 5
-GEMINI_TIMEOUT_MS = 30_000
+# Lido do .env (antes era fixo em 30 s e o valor do .env era ignorado). Respostas completas
+# do Gemini passam de 30 s com o serviço carregado, o que gerava tentativas repetidas.
+GEMINI_TIMEOUT_MS = int(os.getenv("GEMINI_TIMEOUT_MS") or "90000")
 GEMINI_MAX_RETRY_DELAY_SECONDS = 30.0
 WIKIPEDIA_MAX_ATTEMPTS = 3
 WIKIPEDIA_MAX_RETRY_DELAY_SECONDS = 8.0

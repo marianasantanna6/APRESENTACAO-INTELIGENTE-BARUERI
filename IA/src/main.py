@@ -1,6 +1,7 @@
 import json
 import re
 import sys
+import time
 import unicodedata
 from datetime import datetime
 from pathlib import Path
@@ -95,22 +96,52 @@ def _gemini_status(exc: Exception) -> int | None:
     return None
 
 
-def _gemini_quota_exhausted(exc: Exception) -> bool:
+_RETRY_DELAY_RE = re.compile(r"retryDelay['\"]?\s*[:=]\s*['\"]?(\d+(?:\.\d+)?)s")
+# Esperas maiores que isto não cabem no tempo da geração: o modelo é tratado como indisponível.
+_MAX_QUOTA_WAIT_SECONDS = 65.0
+
+
+def _gemini_hit_quota(exc: Exception) -> bool:
+    '''Indica um 429 do Gemini (limite por minuto ou cota diária).'''
     for item in _exception_chain(exc):
         message = str(item).casefold()
         if any(
             marker in message
-            for marker in ("resource_exhausted", "quota exceeded", "quotaexceeded")
+            for marker in ("resource_exhausted", "quota exceeded", "quotaexceeded", "exceeded your current quota")
         ):
             return True
         if "rate limit" in type(item).__name__.casefold():
             return True
-    return False
+    return _gemini_status(exc) == 429
+
+
+def _gemini_quota_retry_delay(exc: Exception) -> float | None:
+    '''Segundos sugeridos pelo Google ("retryDelay") para tentar de novo, quando informados.'''
+    for item in _exception_chain(exc):
+        match = _RETRY_DELAY_RE.search(str(item))
+        if match:
+            return float(match.group(1))
+    return None
+
+
+def _gemini_quota_exhausted(exc: Exception) -> bool:
+    '''Cota realmente esgotada (diária ou sem previsão curta de liberação).
+
+    O plano gratuito responde 429 também quando passa do limite por minuto; nesse caso
+    o próprio erro traz um "retryDelay" curto e vale esperar e tentar de novo.
+    '''
+    if not _gemini_hit_quota(exc):
+        return False
+    if any("perday" in str(item).casefold() for item in _exception_chain(exc)):
+        return True
+    delay = _gemini_quota_retry_delay(exc)
+    return delay is None or delay > _MAX_QUOTA_WAIT_SECONDS
 
 
 def _transient_gemini_error(exc: Exception) -> bool:
-    if _gemini_quota_exhausted(exc):
-        return False
+    if _gemini_hit_quota(exc):
+        # Limite por minuto: call_with_retry espera o retryDelay e tenta de novo.
+        return not _gemini_quota_exhausted(exc)
     status = _gemini_status(exc)
     if status is not None:
         return status in {408, 500, 502, 503, 504}
@@ -130,8 +161,12 @@ def _gemini_retry_after(exc: Exception) -> float | None:
         response = getattr(item, "response", None)
         headers = getattr(response, "headers", None)
         if headers:
-            return retry_after_seconds(headers.get("Retry-After"))
-    return None
+            seconds = retry_after_seconds(headers.get("Retry-After"))
+            if seconds is not None:
+                return seconds
+    delay = _gemini_quota_retry_delay(exc)
+    # Pequena folga sobre o tempo pedido pelo Google.
+    return delay + 1.0 if delay is not None else None
 
 
 def _repair_feedback(error: ValueError) -> str:
@@ -297,8 +332,10 @@ def generate_research(
                         print(f"[ERRO] Cota do modelo {modelo} foi esgotada; não serão feitas novas chamadas nesse provedor.")
                     else:
                         retry_after = _gemini_retry_after(exc)
-                        delay = retry_after if retry_after is not None else 5.0
+                        delay = min(retry_after if retry_after is not None else 5.0, _MAX_QUOTA_WAIT_SECONDS)
                         print(f"[RATE LIMIT] Modelo {modelo} limitou requisições; aguardando {delay:.1f}s antes de tentar o próximo modelo.")
+                        # Antes o log dizia "aguardando", mas a espera não acontecia.
+                        time.sleep(delay)
                     break
                 if status == 404:
                     print(f"[AVISO] O modelo {modelo} não existe ou foi descontinuado; tentando o próximo.")

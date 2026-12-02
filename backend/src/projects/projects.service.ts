@@ -24,6 +24,15 @@ type StoredFile = { path: string; publicUrl: string };
 const AI_BASE_URL = 'http://localhost:8000';
 
 /**
+ * Tempo máximo da geração pela IA (pesquisa + Gemini + PPTX + conversão em imagens).
+ * Em 01/12/2026 uma geração levou ~240 s, o limite antigo; 6 minutos dá folga.
+ */
+const AI_RESEARCH_TIMEOUT_MS = 360_000;
+
+/** Tentativas de envio de cada arquivo ao Supabase Storage (falhas de rede são passageiras). */
+const STORAGE_UPLOAD_ATTEMPTS = 3;
+
+/**
  * Bucket dos arquivos das apresentações (PPTX, JSON, imagens e PDF).
  * SUPABASE_BUCKET_NAME é o nome antigo da variável (renomeada no commit 011a8c6)
  * e continua aceito para .env antigos.
@@ -73,7 +82,7 @@ export class ProjectsService {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(dto),
         // Inclui a conversão do PPTX em imagens (LibreOffice) feita pelo serviço de IA.
-        signal: AbortSignal.timeout(240_000),
+        signal: AbortSignal.timeout(AI_RESEARCH_TIMEOUT_MS),
       });
     } catch {
       throw new BadGatewayException(
@@ -335,23 +344,37 @@ export class ProjectsService {
       .join('/');
 
     const encodedBucket = encodeURIComponent(bucketName);
-    let response: Response;
-    try {
-      response = await fetch(
-        `${supabaseUrl}/storage/v1/object/${encodedBucket}/${encodedPath}`,
-        {
-          method: 'POST',
-          headers: {
-            apikey: supabaseKey,
-            Authorization: `Bearer ${supabaseKey}`,
-            'Content-Type': contentType,
-            'x-upsert': 'false',
+    // Quedas de conexão com o Storage são passageiras: tenta de novo antes de desistir.
+    // "x-upsert: true" evita conflito caso uma tentativa anterior tenha gravado o arquivo.
+    let response: Response | null = null;
+    for (let attempt = 1; attempt <= STORAGE_UPLOAD_ATTEMPTS; attempt++) {
+      try {
+        response = await fetch(
+          `${supabaseUrl}/storage/v1/object/${encodedBucket}/${encodedPath}`,
+          {
+            method: 'POST',
+            headers: {
+              apikey: supabaseKey,
+              Authorization: `Bearer ${supabaseKey}`,
+              'Content-Type': contentType,
+              'x-upsert': 'true',
+            },
+            body: new Uint8Array(fileBuffer),
+            signal: AbortSignal.timeout(60_000),
           },
-          body: new Uint8Array(fileBuffer),
-          signal: AbortSignal.timeout(60_000),
-        },
-      );
-    } catch {
+        );
+      } catch {
+        response = null;
+      }
+      if (response && response.status < 500) break;
+      if (attempt < STORAGE_UPLOAD_ATTEMPTS) {
+        this.logger.warn(
+          `Envio de ${path} ao Storage falhou (tentativa ${attempt}); tentando de novo.`,
+        );
+        await new Promise((resolve) => setTimeout(resolve, 1000 * attempt));
+      }
+    }
+    if (!response) {
       throw new BadGatewayException(
         'Não foi possível enviar o arquivo ao Supabase Storage',
       );
@@ -1420,19 +1443,25 @@ export class ProjectsService {
               })
             : [];
 
+        // Inclui os times em que a pessoa aprova: quem é gestor e aprovador ao mesmo
+        // tempo não via os rascunhos da própria fila de aprovação.
         const allowedTeamIds = Array.from(
           new Set([
             ...managedTeamIds,
             ...teamsFromSectors.map((team) => team.id),
+            ...approverTeamIds,
           ]),
         );
 
+        // Gestores veem os times que gerenciam e também os próprios projetos de outros
+        // times (antes o autor não achava a própria apresentação ao abri-la pelo id).
         where.AND = [
           ...(where.AND ?? []),
           {
-            team: {
-              in: allowedTeamIds,
-            },
+            OR: [
+              { team: { in: allowedTeamIds } },
+              { user: authenticatedUserId },
+            ],
           },
         ];
       } else if (isApprover) {
@@ -1441,13 +1470,25 @@ export class ProjectsService {
         // - buscando por ID específico (para abrir a apresentação completa)
         const isFilteringDrafts = filters.status === '1';
         const isFetchingById = !!filters.id;
-        if (isFilteringDrafts || isFetchingById) {
+        if (isFilteringDrafts && !isFetchingById) {
+          // Fila de aprovação: só os times em que a pessoa aprova.
           where.AND = [
             ...(where.AND ?? []),
             {
               team: {
                 in: approverTeamIds,
               },
+            },
+          ];
+        } else if (isFetchingById) {
+          // Abrir pelo id: projetos dos times que aprova ou os que a própria pessoa criou.
+          where.AND = [
+            ...(where.AND ?? []),
+            {
+              OR: [
+                { team: { in: approverTeamIds } },
+                { user: authenticatedUserId },
+              ],
             },
           ];
         } else {

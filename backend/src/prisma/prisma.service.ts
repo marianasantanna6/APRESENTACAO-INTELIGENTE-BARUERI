@@ -10,6 +10,8 @@ export class PrismaService extends PrismaClient {
       ssl: { rejectUnauthorized: false },
     });
 
-    super({ adapter });
+    // O pooler do Supabase às vezes demora mais que os 2 s padrão para liberar uma conexão;
+    // sem folga, a gravação de um projeto falhava (P2028) depois de minutos de geração pela IA.
+    super({ adapter, transactionOptions: { maxWait: 15_000, timeout: 30_000 } });
   }
 }

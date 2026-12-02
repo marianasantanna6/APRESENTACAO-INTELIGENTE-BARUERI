@@ -135,20 +135,22 @@ export class ProjectsLogsService {
       }
     }
 
-    // Gestores só podem consultar projetos das equipes autorizadas.
-    if (managedTeamIds.size === 0) {
-      return [];
-    }
-
     const authorizedTeamIds = [...managedTeamIds].map(BigInt);
 
-    where.projects = {
-      is: {
-        team: {
-          in: authorizedTeamIds,
-        },
+    // Gestores consultam o histórico dos times autorizados e também o dos próprios
+    // projetos e das próprias ações em outros times (antes isso sumia para eles).
+    where.AND = [
+      ...(where.AND ?? []),
+      {
+        OR: [
+          ...(authorizedTeamIds.length > 0
+            ? [{ projects: { is: { team: { in: authorizedTeamIds } } } }]
+            : []),
+          { projects: { is: { user: actor } } },
+          { user: actor },
+        ],
       },
-    };
+    ];
 
     return this.getLogs(where);
   }

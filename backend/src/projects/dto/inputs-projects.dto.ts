@@ -1,4 +1,4 @@
-import {IsArray, IsDateString, IsInt, IsNotEmpty, IsObject, IsOptional, IsString,  ValidateNested} from 'class-validator';
+import {ArrayMaxSize, ArrayMinSize, IsArray, IsDateString, IsInt, IsNotEmpty, IsObject, IsOptional, IsString,  ValidateNested} from 'class-validator';
 import { Type } from 'class-transformer';
 
 class CreateAwardDto {
@@ -85,8 +85,11 @@ export class CreateProjectsDto {
   @IsString()
   full_description?: string;
 
+  // O serviço de IA exige de 1 a 20 fontes; validar aqui evita um 502 confuso após a chamada.
   @IsNotEmpty()
   @IsArray()
+  @ArrayMinSize(1, { message: 'Informe ao menos uma fonte (link) do projeto' })
+  @ArrayMaxSize(20, { message: 'Informe no máximo 20 fontes' })
   @IsString({ each: true })
   source!: string[];
 
