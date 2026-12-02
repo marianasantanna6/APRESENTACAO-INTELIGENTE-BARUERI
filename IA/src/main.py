@@ -6,6 +6,7 @@ import unicodedata
 from datetime import datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote, urlparse
 from uuid import UUID
 
 from langchain_core.exceptions import OutputParserException
@@ -86,6 +87,71 @@ def _selected_ods(request_context: dict | None) -> list[int]:
     project = (request_context or {}).get("projeto") or {}
     values = project.get("ods") or []
     return sorted({int(v) for v in values if isinstance(v, int) and 1 <= v <= 17})
+
+
+PROJECT_LINK_ORIGIN = "link_informado_no_projeto"
+
+
+def _link_title(url: str) -> str:
+    """Título legível a partir do endereço (sem acessar a página)."""
+    parsed = urlparse(url)
+    host = (parsed.hostname or url).removeprefix("www.")
+    segments = [s for s in parsed.path.split("/") if s]
+    if not segments:
+        return host
+    slug = re.sub(r"\.[a-z0-9]{2,5}$", "", unquote(segments[-1]), flags=re.IGNORECASE)
+    # Notícias costumam começar com a data ("23082023-...") ou um número de id.
+    slug = re.sub(r"^\d+[-_]+", "", slug)
+    words = re.sub(r"[-_]+", " ", slug).strip()
+    if not words:
+        return host
+    if len(words) <= 4:
+        return words.upper()
+    return words[0].upper() + words[1:]
+
+
+def _project_link_sources(request_context: dict | None) -> list[ResearchSource]:
+    """Links oficiais (e de prêmios) cadastrados no projeto, um por fonte, para as Referências."""
+    project = (request_context or {}).get("projeto") or {}
+    urls = [u for u in project.get("source") or [] if isinstance(u, str)]
+    urls += [
+        a.get("link") for a in project.get("awards") or []
+        if isinstance(a, dict) and isinstance(a.get("link"), str)
+    ]
+    seen: set[str] = set()
+    sources: list[ResearchSource] = []
+    for raw in urls:
+        url = raw.strip()
+        if urlparse(url).scheme not in {"http", "https"}:
+            continue
+        key = url.rstrip("/").lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        host = (urlparse(url).hostname or "").removeprefix("www.")
+        sources.append(
+            ResearchSource(
+                id=f"link_projeto_{len(sources) + 1:02d}",
+                title=_link_title(url),
+                url=url,
+                extract=(
+                    "Link oficial informado no cadastro do projeto. O conteúdo da página "
+                    "não foi lido; não use esta fonte para comprovar números específicos."
+                ),
+                source_name=host or None,
+                identifier=f"link_projeto_{len(sources) + 1:02d}",
+                metadata={"origem": PROJECT_LINK_ORIGIN, "verificado_externamente": False},
+            )
+        )
+    return sources
+
+
+def _include_project_links(apresentacao: dict, fontes: list[ResearchSource]) -> None:
+    """Garante que todo link cadastrado no projeto apareça nas Referências, citado ou não."""
+    listed = {f.get("id") for f in apresentacao.get("fontes") or []}
+    for source in fontes:
+        if source.metadata.get("origem") == PROJECT_LINK_ORIGIN and source.id not in listed:
+            apresentacao.setdefault("fontes", []).append(source.to_dict())
 
 
 def _exception_chain(exc: Exception):
@@ -272,6 +338,9 @@ def generate_research(
             metadata={"origem": "payload_backend", "verificado_externamente": False},
         )
         contexto.fontes.append(project_reference)
+        # Antes os links ficavam só dentro do texto de dados_projeto_01 (sem URL própria),
+        # então o slide de Referências nunca os mostrava.
+        contexto.fontes.extend(_project_link_sources(request_context))
         contexto.resumo_wiki = "\n\n".join(
             part for part in (contexto.resumo_wiki, project_source) if part
         )
@@ -408,6 +477,7 @@ def generate_research(
 
         if apresentacao is None:
             continue
+        print(f"[MODELO] Apresentação gerada por {modelo} em {time.monotonic() - inicio:.0f}s.")
 
         if rag_status == "unavailable":
             if contexto.fontes:
@@ -438,6 +508,7 @@ def generate_research(
         selected_ods = _selected_ods(request_context)
         if selected_ods:
             apresentacao["ods"] = selected_ods
+        _include_project_links(apresentacao, contexto.fontes)
 
         try:
             caminho = criar_apresentacao(
