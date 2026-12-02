@@ -625,16 +625,15 @@ export class ProjectsService {
     ];
 
     try {
-      const storedJson =
-        dto.family === 0
-          ? null
-          : await this.uploadToSupabase(
-              Buffer.from(JSON.stringify(slidesJson, null, 2), 'utf-8'),
-              `${STORAGE_FOLDERS.json}/${stored.id}.json`,
-              'application/json; charset=utf-8',
-            );
-      if (storedJson) uploadedFiles.push(storedJson);
-      const jsonUrl = storedJson?.publicUrl ?? '';
+      // Todo projeto precisa do JSON: a página de resultado lê dele as imagens dos slides e o PDF,
+      // e a próxima versão o reenvia à IA. Projetos novos (family 0) também.
+      const storedJson = await this.uploadToSupabase(
+        Buffer.from(JSON.stringify(slidesJson, null, 2), 'utf-8'),
+        `${STORAGE_FOLDERS.json}/${stored.id}.json`,
+        'application/json; charset=utf-8',
+      );
+      uploadedFiles.push(storedJson);
+      const jsonUrl = storedJson.publicUrl;
 
       return await this.prisma.$transaction(async (tx) => {
         const authenticatedUserId = BigInt(userId);
