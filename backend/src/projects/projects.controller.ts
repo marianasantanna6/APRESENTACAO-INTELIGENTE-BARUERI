@@ -3,12 +3,14 @@ import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Req, Res, Use
 import type { Response } from 'express';
 import { JwtAuthGuard } from '../users/authentication/jwt-auth.guard';
 import { ProjectsService } from './projects.service';
+import { ProjectsSharesService } from './projects-shares.service';
 import { CreateProjectsDto } from './dto/inputs-projects.dto';
 
 @Controller('projects') //Rota pai
 export class ProjectsController {
   constructor(
     private readonly projectsService: ProjectsService,
+    private readonly projectsSharesService: ProjectsSharesService,
   ) { }
 
   @Post() // Cria projeto ou nova versão
@@ -71,6 +73,24 @@ export class ProjectsController {
       'Content-Length': buffer.length,
     });
     res.end(buffer);
+  }
+
+  @Get(':id/share') // Link público ativo do projeto (ou null)
+  @UseGuards(JwtAuthGuard)
+  getShare(@Param('id') id: string, @Req() req: any) {
+    return this.projectsSharesService.get(id, req.user.id);
+  }
+
+  @Post(':id/share') // Gera o link público (só projetos aprovados)
+  @UseGuards(JwtAuthGuard)
+  createShare(@Param('id') id: string, @Req() req: any) {
+    return this.projectsSharesService.create(id, req.user.id);
+  }
+
+  @Delete(':id/share') // Desativa o link público
+  @UseGuards(JwtAuthGuard)
+  deactivateShare(@Param('id') id: string, @Req() req: any) {
+    return this.projectsSharesService.deactivate(id, req.user.id);
   }
 
   @Get('awards')
