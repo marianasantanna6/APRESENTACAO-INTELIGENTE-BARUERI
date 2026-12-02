@@ -1116,6 +1116,13 @@ export class ProjectsService {
       );
     }
 
+    // Ninguém aprova o próprio projeto, mesmo que vire aprovador do time depois de criá-lo.
+    if (project.user === BigInt(userId)) {
+      throw new ForbiddenException(
+        'Você não pode aprovar um projeto criado por você',
+      );
+    }
+
     if (project.status !== 1) {
       throw new ForbiddenException(
         'Apenas projetos em rascunho podem ser aprovados',
@@ -1227,6 +1234,12 @@ export class ProjectsService {
     if (!approver) {
       throw new ForbiddenException(
         'Usuário não tem permissão para rejeitar projetos deste time',
+      );
+    }
+
+    if (project.user === BigInt(userId)) {
+      throw new ForbiddenException(
+        'Você não pode rejeitar um projeto criado por você',
       );
     }
 

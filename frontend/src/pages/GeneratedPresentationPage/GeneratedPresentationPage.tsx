@@ -914,6 +914,16 @@ export default function GeneratedPresentationPage() {
       );
     }
 
+    // Aprovar/rejeitar é só do aprovador do time do projeto, e nunca de quem o criou
+    // (gerentes de time ou de setor não aprovam).
+    const canReviewProject =
+      projectRawStatus === 1 &&
+      !!user &&
+      String(institutionalPresentation.createdBy) !== String(user.id) &&
+      (user.teams ?? []).some(
+        (t) => String(t.id) === String(projectTeam) && t.approver,
+      );
+
     return (
       <div
         data-page-theme="generated"
@@ -933,16 +943,8 @@ export default function GeneratedPresentationPage() {
             onBack={() => navigate(returnTo ?? presentationsRoute)}
             backLabel={returnTo === ROUTE_PATHS.teams ? "Voltar à análise" : undefined}
             onToast={(msg) => setToast({ message: msg })}
-            onApprove={
-              projectRawStatus === 1 && institutionalPresentation.createdBy !== user?.id
-                ? handleApproveProject
-                : undefined
-            }
-            onReject={
-              projectRawStatus === 1 && institutionalPresentation.createdBy !== user?.id
-                ? handleRejectProject
-                : undefined
-            }
+            onApprove={canReviewProject ? handleApproveProject : undefined}
+            onReject={canReviewProject ? handleRejectProject : undefined}
             onOpenPresenterMode={() => {
               if (hasSlideImages || iaSlides?.length) {
                 setIaPresenterIndex(0);
