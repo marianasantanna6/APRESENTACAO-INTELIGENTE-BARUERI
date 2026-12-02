@@ -159,6 +159,10 @@ export class ProjectsLogsService {
     const logs = await this.prisma.projects_logs.findMany({
       where,
       orderBy: { moment: 'desc' },
+      include: {
+        projects: { select: { name: true } },
+        users: { select: { name: true } },
+      },
     });
 
     return logs.map((log) => ({
@@ -167,6 +171,9 @@ export class ProjectsLogsService {
       action: log.action,
       project: log.project.toString(),
       moment: log.moment,
+      // Nomes para as notificações não mostrarem só "Projeto aprovado".
+      project_name: log.projects?.name ?? null,
+      user_name: log.users?.name ?? null,
     }));
   }
 }
