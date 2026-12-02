@@ -77,7 +77,7 @@
       "Cada slide comunica UMA ideia principal. Se houver dois temas distintos, dividir em dois slides.",
       "Dados quantitativos têm prioridade sobre texto descritivo — um número grande vale mais que um parágrafo.",
       "Todo slide de conteúdo deve ter pelo menos uma âncora visual (foto, gráfico, ícone ou screenshot).",
-      "Texto de apoio: até 35 palavras por bloco, em até 3 linhas sempre que o layout permitir."
+      "Texto de apoio: até 45 palavras por bloco, em até 4 linhas sempre que o layout permitir."
     ],
     "titulos": {
       "estilo": "UPPERCASE obrigatório",
@@ -104,8 +104,8 @@
       "destaque_numerico": true
     },
     "bullet_points": {
-      "max_por_slide": 4,
-      "max_palavras_por_item": 8,
+      "max_por_slide": 5,
+      "max_palavras_por_item": 12,
       "marcador": "•",
       "evitar": [
         "frases longas",
@@ -125,7 +125,7 @@
       "posicao": "inferior-direito do bloco de conteúdo relevante",
       "legenda_max_chars": 30
     },
-    "texto_de_apoio_max_palavras": 35
+    "texto_de_apoio_max_palavras": 45
   },
   "sequencia_narrativa_padrao": [
     {
@@ -512,8 +512,8 @@
           "tamanho_pt": 14,
           "peso": "Regular",
           "cor": "#B0BAC8",
-          "max_palavras": 35,
-          "max_linhas": 3,
+          "max_palavras": 45,
+          "max_linhas": 4,
           "destaque_negrito": true
         },
         {
@@ -657,7 +657,7 @@
             "titulo_bloco_tamanho_pt": 12,
             "titulo_bloco_peso": "Bold",
             "bullets_tamanho_pt": 10,
-            "max_bullets": 4,
+            "max_bullets": 5,
             "foto_opcional": true,
             "qr_code_opcional": true
           }

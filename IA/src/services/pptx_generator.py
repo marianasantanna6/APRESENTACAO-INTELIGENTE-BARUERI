@@ -1288,6 +1288,12 @@ def _draw_tags(slide, data: dict, ctx: RenderContext) -> None:
     _sources_footer(slide, data, MARGIN_X, FOOTER_Y, 8.0, dark=False)
 
 
+# Tamanho inicial do texto dos blocos (a fonte só diminui quando não cabe). Com 14 pt, blocos
+# com poucos pontos ficavam com letras pequenas no topo de caixas altas e vazias.
+BLOCK_TITLE_PT = 22
+BLOCK_BULLET_PT = 18
+
+
 def _draw_infographic(slide, data: dict, ctx: RenderContext) -> None:
     add_background_rect(slide, NAVY_DEEP)
     glow = _rect(slide, 7.0, 1.4, 6.0, 6.0, ACCENT_PURPLE, shape=MSO_SHAPE.OVAL, name="decoracao")
@@ -1320,11 +1326,11 @@ def _draw_infographic(slide, data: dict, ctx: RenderContext) -> None:
             bh_ = (bottom - CONTENT_TOP - gap * (rows_ - 1)) / rows_
             worst, all_fit, overflow = 99.0, True, 0.0
             for block in blocks:
-                title_fit = fit_text(block.get("titulo") or "", bw_ - 0.65, 0.75, max_pt=19, min_pt=12,
+                title_fit = fit_text(block.get("titulo") or "", bw_ - 0.65, 0.75, max_pt=BLOCK_TITLE_PT, min_pt=12,
                                      face=FONT_TITLE, bold=True, max_lines=3, spacing=1.05)
                 body_h = bh_ - 0.45 - title_fit.height
                 size_, fits, ratio = bullets_font_size(block.get("pontos") or [block.get("conteudo") or ""],
-                                                       bw_ - 0.65, body_h, size=14, min_size=10)
+                                                       bw_ - 0.65, body_h, size=BLOCK_BULLET_PT, min_size=10)
                 worst, all_fit = min(worst, size_), all_fit and fits and not title_fit.truncated
                 overflow = max(overflow, ratio)
             # Prioridade: caber sem abreviar → maior fonte → menor excesso.
@@ -1340,7 +1346,7 @@ def _draw_infographic(slide, data: dict, ctx: RenderContext) -> None:
             _rect(slide, bx, by, bw, bh, NAVY_PANEL, alpha=0.7, shape=MSO_SHAPE.ROUNDED_RECTANGLE,
                   line=NAVY_LINE, name="bloco")
             _rect(slide, bx + 0.2, by + 0.22, 0.13, 0.13, ACCENT_PURPLE, shape=MSO_SHAPE.OVAL, name="bloco_marcador")
-            _, fit = add_text(slide, block.get("titulo") or "", bx + 0.45, by + 0.12, bw - 0.65, 0.75, size=19,
+            _, fit = add_text(slide, block.get("titulo") or "", bx + 0.45, by + 0.12, bw - 0.65, 0.75, size=BLOCK_TITLE_PT,
                               min_size=12, bold=True, color=ACCENT_PURPLE, face=FONT_TITLE, max_lines=3,
                               spacing=1.05, ctx=ctx, what=f"o título do bloco {i + 1}", name="bloco_titulo")
             _line(slide, bx + 0.45, by + 0.19 + fit.height, bx + min(bw - 0.3, 3.2), by + 0.19 + fit.height,
@@ -1349,7 +1355,7 @@ def _draw_infographic(slide, data: dict, ctx: RenderContext) -> None:
             points = block.get("pontos") or []
             if not points and block.get("conteudo"):
                 points = [block["conteudo"]]
-            add_bullets(slide, points, bx + 0.48, body_y, bw - 0.7, by + bh - 0.15 - body_y, size=14,
+            add_bullets(slide, points, bx + 0.48, body_y, bw - 0.7, by + bh - 0.15 - body_y, size=BLOCK_BULLET_PT,
                         min_size=10, bullet_color=ACCENT_PURPLE, ctx=ctx, what=f"a lista do bloco {i + 1}")
     else:
         _text_column(slide, data, MARGIN_X, text_top, CONTENT_RIGHT - MARGIN_X, CONTENT_BOTTOM, ctx)

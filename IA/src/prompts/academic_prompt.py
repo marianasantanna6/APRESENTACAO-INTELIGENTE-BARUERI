@@ -3,6 +3,7 @@
 import json
 from langchain_core.prompts import PromptTemplate
 from config.pptx_style import load_style_guide, title_character_limit, visual_limits
+from services.presentation_service import MAX_SLIDES
 
 ACADEMIC_PROMPT_TEMPLATE = """
 Você é um pesquisador acadêmico que prepara apresentações institucionais claras e verificáveis.
@@ -48,7 +49,8 @@ Regras visuais resumidas do guia carregado pelo sistema:
 - Cada slide deve obedecer às restrições específicas do seu layout; não transfira limites de um layout para outro.
 - Use somente os tipos de layout listados no contrato. Descreva uma imagem desejada; não invente nome de arquivo, URL ou asset.
 - Gráficos: o sistema desenha um gráfico de barras quando um slide "conteudo_com_metrica" ou "dados_municipio" tem de 2 a {kpis_max} KPIs numéricos com exatamente a mesma unidade. Quando os indicadores trouxerem o mesmo dado em anos diferentes (uma série histórica) ou itens comparáveis na mesma unidade, reúna-os em um único slide, em ordem cronológica, com o ano no rótulo do KPI (ex.: "Pontos em 2018"), para formar um gráfico de evolução. No campo "valor" escreva só o número, no formato brasileiro (ex.: 3.121 ou 78,5), e repita a unidade igual em todos. Nunca misture unidades no mesmo slide para forçar um gráfico; números de unidades diferentes ficam como destaques separados.
-- Planeje de 6 a 9 slides no JSON quando as fontes oferecerem conteúdo suficiente. O sistema acrescenta a página de referências (dividida em mais páginas apenas quando houver muitas fontes). Uma apresentação menor é preferível a conteúdo repetido ou não comprovado.
+- Planeje de 9 a 12 slides no JSON (nunca mais de {max_slides}, contando capa e encerramento) quando o registro do projeto e as fontes oferecerem conteúdo suficiente. Aproveite todos os dados recebidos: contexto e problema, como o projeto funciona, público e critérios, histórico e base legal, cada grupo de indicadores (um slide por série ou por unidade), parceiros, reconhecimentos e próximos passos. Distribua o conteúdo em mais slides em vez de cortar informação, sempre respeitando os limites de texto de cada slide.
+- Aproveite o espaço de cada slide: quando houver dados, preencha os pontos, os blocos e os pontos de cada bloco até o limite do layout, com fatos concretos (números, datas, nomes de bairros, leis, parceiros, etapas) em vez de frases genéricas, e use o "texto_apoio" para explicar o dado. Meta por slide: cada bloco de "visao_geral_infografica" com 3 a {pontos_bloco} pontos; cada "conteudo_com_metrica" com "texto_apoio" e de 3 a {pontos_slide} pontos que expliquem os números; cada ponto com 8 a {palavras_ponto} palavras. Esses fatos vêm só do registro do projeto e das fontes; se faltar dado para um bloco, junte-o a outro em vez de completar com frases vagas. Use "divisor_secao" no máximo uma vez e só em apresentações com 10 slides ou mais; prefira slides com conteúdo. O sistema acrescenta a página de referências (dividida em mais páginas apenas quando houver muitas fontes). Não repita conteúdo nem invente dados para preencher slides: se os dados forem poucos, faça menos slides.
 
 Se houver erro de validação acima, corrija a resposta anterior atendendo a esse erro. Preserve os fatos e use somente as fontes fornecidas. Devolva novamente o objeto JSON completo, sem explicações.
 
@@ -139,4 +141,8 @@ def build_prompt_template() -> PromptTemplate:
     return PromptTemplate.from_template(ACADEMIC_PROMPT_TEMPLATE).partial(
         contrato_json=json.dumps(contract, ensure_ascii=False, indent=2),
         kpis_max=str(limits["kpis_max_por_slide"]),
+        max_slides=str(MAX_SLIDES),
+        pontos_bloco=str(limits["pontos_max_por_bloco"]),
+        pontos_slide=str(limits["pontos_max_por_slide"]),
+        palavras_ponto=str(max_words_per_point),
     )

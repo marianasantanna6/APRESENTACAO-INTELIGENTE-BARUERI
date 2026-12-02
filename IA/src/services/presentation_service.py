@@ -6,6 +6,10 @@ import re
 from config.pptx_style import load_style_guide, title_character_limit, visual_limits
 from models.research_data import ResearchSource
 
+# Slides gerados pela IA (capa e encerramento incluídos), antes da página automática de
+# referências. Era 9, o que deixava só 7 de conteúdo e cortava indicadores e prêmios.
+MAX_SLIDES = 14
+
 
 def _as_text(value: object, field: str, *, allow_empty: bool = False) -> str:
     if value is None and allow_empty:
@@ -151,8 +155,10 @@ def validate_presentation(
     raw_slides = payload.get("slides")
     if not isinstance(raw_slides, list):
         raise ValueError("A resposta precisa conter 'slides' como lista.")
-    if len(raw_slides) > 9:
-        raise ValueError("A apresentação excede o limite de 9 slides antes da página automática de referências.")
+    if len(raw_slides) > MAX_SLIDES:
+        raise ValueError(
+            f"A apresentação excede o limite de {MAX_SLIDES} slides antes da página automática de referências."
+        )
     if not raw_slides:
         raise ValueError("A IA não retornou nenhum slide.")
 
@@ -373,8 +379,10 @@ def validate_presentation(
 
     if len(slides) < 3:
         raise ValueError("A apresentação precisa ter capa, pelo menos um slide de conteúdo e encerramento.")
-    if len(slides) > 9:
-        raise ValueError("A apresentação excede o limite de 9 slides antes da página automática de referências.")
+    if len(slides) > MAX_SLIDES:
+        raise ValueError(
+            f"A apresentação excede o limite de {MAX_SLIDES} slides antes da página automática de referências."
+        )
 
     limitations = _string_list(payload.get("limitacoes"), "limitacoes")
     cited_ids = list(dict.fromkeys(source_id for slide in slides for source_id in slide["fontes"]))
