@@ -21,6 +21,7 @@ import {
   ApproverRoute,
   CreatePresentationRoute,
   ProtectedRoute,
+  SectorProjectsRoute,
 } from "./ProtectedRoute";
 import { ROUTE_PATHS } from "./paths";
 
@@ -44,10 +45,12 @@ export function AppRouter() {
             path={ROUTE_PATHS.presentations}
             element={<AdminProjectsPage />}
           />
-          <Route
-            path={ROUTE_PATHS.institutionalProjects}
-            element={<InstitutionalProjectsPage />}
-          />
+          <Route element={<SectorProjectsRoute />}>
+            <Route
+              path={ROUTE_PATHS.institutionalProjects}
+              element={<InstitutionalProjectsPage />}
+            />
+          </Route>
           <Route
             path={ROUTE_PATHS.myAccount}
             element={<AdminMyAccountPage />}

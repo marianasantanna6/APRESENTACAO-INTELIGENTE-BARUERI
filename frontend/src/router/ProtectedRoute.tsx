@@ -5,6 +5,7 @@ import {
   canCreatePresentations,
 } from "../lib/accessControl";
 import { ROUTE_PATHS } from "./paths";
+import { canSeeSectorProjects, useActiveTeam } from "../lib/activeTeam";
 
 function isApproverInAnyTeam(user: ReturnType<typeof useAuth>["user"]) {
   if (!user) return false;
@@ -31,27 +32,44 @@ export function ProtectedRoute() {
 
 export function AdminRoute() {
   const { user } = useAuth();
+  const { role } = useActiveTeam(user);
 
   if (!user) {
     return <Navigate to={ROUTE_PATHS.login} replace />;
   }
 
-  if (!canAccessAdminModules(user)) {
+  // Administração: como gerente do time escolhido em "Meus Times", ou head-manager (sempre).
+  if (!canAccessAdminModules(user) || (role !== "manager" && !user.head_manager)) {
     return <Navigate to={ROUTE_PATHS.presentations} replace />;
   }
 
   return <Outlet />;
 }
 
+/** "Todos os projetos do setor": gestor do setor do time ativo ou head-manager. */
+export function SectorProjectsRoute() {
+  const { user } = useAuth();
+  const { team } = useActiveTeam(user);
+
+  if (!user) {
+    return <Navigate to={ROUTE_PATHS.login} replace />;
+  }
+  if (!canSeeSectorProjects(user, team)) {
+    return <Navigate to={ROUTE_PATHS.presentations} replace />;
+  }
+  return <Outlet />;
+}
+
 export function CreatePresentationRoute() {
   const { user } = useAuth();
+  const { role } = useActiveTeam(user);
 
   if (!user) {
     return <Navigate to={ROUTE_PATHS.login} replace />;
   }
 
-  // Per-team check: allow if the user can create in at least one team
-  if (!canCreatePresentations(user)) {
+  // Cria quem é membro ou gerente do time ativo; como aprovador do time, não.
+  if (!canCreatePresentations(user) || role === "approver") {
     return <Navigate to={ROUTE_PATHS.presentations} replace />;
   }
 

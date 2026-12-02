@@ -168,11 +168,11 @@ export default function InstitutionalProjectsPage() {
               <FiLayers className="h-4.5 w-4.5 text-white" />
             </div>
             <h1 className="text-[1.5rem] font-bold text-[#1e1e1e]">
-              Projetos Institucionais
+              Todos os projetos do setor
             </h1>
           </div>
           <p className="mt-1.5 text-[0.88rem] text-[#6b7280]">
-            Projetos e iniciativas do município de Barueri.
+            Projetos de todos os times do setor que você gerencia, com busca e filtros.
           </p>
         </div>
       </header>
@@ -271,8 +271,8 @@ function AccessDenied({ roleLabel }: { roleLabel: string }) {
       <div>
         <h2 className="text-[1.1rem] font-bold text-[#1e1e1e]">Acesso negado</h2>
         <p className="mt-2 max-w-xs text-[0.88rem] text-[#6b7280]">
-          Seu perfil <strong>{roleLabel}</strong> não possui permissão para acessar a área de
-          Projetos Institucionais.
+          Seu perfil <strong>{roleLabel}</strong> não possui permissão para acessar
+          todos os projetos do setor.
         </p>
       </div>
     </div>

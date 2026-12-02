@@ -1,6 +1,7 @@
 import type { PropsWithChildren } from "react";
 import { createContext, useContext, useEffect, useState } from "react";
 import { authFetch } from "../lib/apiClient";
+import { setActiveTeamId } from "../lib/activeTeam";
 import type { AuthSessionUser, UserAccessLevel } from "../types/auth";
 
 const AUTH_STORAGE_KEY = "barueri-inteligente:auth-session";
@@ -58,6 +59,7 @@ type BackendLoginResponse = {
     approver: boolean;
     areaManager: boolean;
     sectorManager: boolean;
+    "sector-manager"?: string[];
     teams?: Array<{ id: string; name: string; sectorId: string; sectorName: string; areaManager: boolean; approver: boolean }>;
   };
 };
@@ -87,6 +89,7 @@ function toSessionUser(data: BackendLoginResponse["user"]): AuthSessionUser {
     approver: data.approver ?? false,
     areaManager: data.areaManager ?? false,
     sectorManager: data.sectorManager ?? false,
+    sectorManagerTeamIds: data["sector-manager"] ?? [],
     teams: data.teams ?? [],
   };
 }
@@ -152,6 +155,8 @@ export function AuthProvider({ children }: PropsWithChildren) {
       // Sem armazenamento, a sessão dura até o recarregamento da página.
     }
     const sessionUser = toSessionUser(data.user);
+    // Cada login começa em "Meus Times", sem time escolhido.
+    setActiveTeamId(null);
     setUser(sessionUser);
     return { ok: true, user: sessionUser };
   }
@@ -162,6 +167,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
     } catch {
       // Nada a limpar.
     }
+    setActiveTeamId(null);
     setUser(null);
   }
 

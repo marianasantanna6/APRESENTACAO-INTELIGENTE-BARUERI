@@ -145,11 +145,16 @@ const activeNavPillClass = "border-[#1675b8] bg-[rgba(22,117,184,0.5)] shadow-[0
 function ApproverCenterNav({ isSettings }: { isSettings: boolean }) {
   return (
     <>
+      {/* "Meus Times" é a tela inicial de todos os perfis (escolha do time e da função). */}
+      <Link to={ROUTE_PATHS.presentations} className={navPillClass}>
+        Meus Times
+      </Link>
+      <div aria-hidden="true" className="h-6 w-0.5 bg-white/30" />
       <Link
         to={ROUTE_PATHS.teams}
         className={`${navPillClass} ${!isSettings ? activeNavPillClass : ""}`}
       >
-        Times
+        Aprovações
       </Link>
       <div aria-hidden="true" className="h-6 w-0.5 bg-white/30" />
       <Link
@@ -172,7 +177,10 @@ export default function TeamsPage() {
   const [loading, setLoading] = useState(true);
   const [confirmReject, setConfirmReject] = useState<DraftProject | null>(null);
   const [detailProject, setDetailProject] = useState<DraftProject | null>(null);
-  const [selectedTeamFilter, setSelectedTeamFilter] = useState<string>("");
+  // Ao escolher um time em "Meus Times", a fila já abre filtrada por ele (?time=<nome>).
+  const [selectedTeamFilter, setSelectedTeamFilter] = useState<string>(
+    () => new URLSearchParams(window.location.search).get("time") ?? "",
+  );
   const [actionError, setActionError] = useState<string | null>(null);
 
   // Carrega projetos em rascunho (status=1) do backend real
@@ -328,9 +336,9 @@ export default function TeamsPage() {
       <AuthenticatedHeader
         canCreate={false}
         customCenterNav={<ApproverCenterNav isSettings={false} />}
-        logoTo={ROUTE_PATHS.teams}
+        logoTo={ROUTE_PATHS.presentations}
         onLogout={handleLogout}
-        presentationsTo={ROUTE_PATHS.teams}
+        presentationsTo={ROUTE_PATHS.presentations}
         showDesktopLogo
         showMobileLogo
         user={user}

@@ -20,6 +20,7 @@ import { authFetch } from "../../lib/apiClient";
 import { projectService } from "../../services/projectService";
 import type { ProjectSummary } from "../../types/project";
 import { ROUTE_PATHS } from "../../router/paths";
+import { roleInTeam, setActiveTeamId } from "../../lib/activeTeam";
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
 
@@ -45,14 +46,23 @@ export default function TeamDetailPage() {
   const [activeTab, setActiveTab] = useState<TabId>("projetos");
 
   const team = user?.teams?.find((t) => t.id === teamId);
-  const isApproverOnly = !!(team?.approver && !team?.areaManager);
-  const isManager = !!(team?.areaManager || user?.head_manager || user?.sectorManager);
+  // O papel vale para ESTE time (gestor de outro setor não vira gerente aqui).
+  const role = roleInTeam(user, team);
+  const isApproverOnly = role === "approver";
+  const isManager = role === "manager";
   const availableTabs: TabId[] = isManager ? ["projetos", "membros"] : ["projetos"];
 
-  // Redirect pure approver to /times (approval queue)
+  // Abrir a página de um time o torna o time ativo (menu e telas seguem o papel nele).
   useEffect(() => {
-    if (isApproverOnly) navigate(ROUTE_PATHS.teams, { replace: true });
-  }, [isApproverOnly, navigate]);
+    if (team) setActiveTeamId(team.id);
+  }, [team]);
+
+  // Aprovador deste time → fila de aprovação filtrada por ele
+  useEffect(() => {
+    if (isApproverOnly && team) {
+      navigate(`${ROUTE_PATHS.teams}?time=${encodeURIComponent(team.name)}`, { replace: true });
+    }
+  }, [isApproverOnly, navigate, team]);
 
   if (!user || !teamId) return null;
 
@@ -149,7 +159,7 @@ export default function TeamDetailPage() {
 
       {/* Tab content */}
       {activeTab === "projetos" && (
-        <ProjectsTab teamId={teamId} />
+        <ProjectsTab teamId={teamId} onlyMine={!isManager} />
       )}
       {activeTab === "membros" && (
         <MembersTab teamId={teamId} team={team} employees={employees} />
@@ -160,17 +170,18 @@ export default function TeamDetailPage() {
 
 // ─── Projects tab ───────────────────────────────────────────────────────────────
 
-function ProjectsTab({ teamId }: { teamId: string }) {
+function ProjectsTab({ teamId, onlyMine }: { teamId: string; onlyMine: boolean }) {
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     setLoading(true);
+    // Membro vê só os próprios projetos do time; gerente vê todos os projetos do time.
     projectService
-      .getProjects({ teamId })
+      .getProjects({ teamId, mine: onlyMine })
       .then(setProjects)
       .finally(() => setLoading(false));
-  }, [teamId]);
+  }, [teamId, onlyMine]);
 
   if (loading) {
     return (

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { IconType } from "react-icons";
 import {
   FiFolder,
+  FiGrid,
   FiHelpCircle,
   FiLayers,
   FiLogOut,
@@ -23,6 +24,7 @@ import {
 } from "../../lib/accessControl";
 import { ROUTE_PATHS } from "../../router/paths";
 import { useNotifications } from "../../hooks/useNotifications";
+import { canSeeSectorProjects, type TeamRole, useActiveTeam } from "../../lib/activeTeam";
 
 type SidebarItemDef = {
   labelKey: string;
@@ -31,26 +33,34 @@ type SidebarItemDef = {
   requiresAdmin: boolean;
 };
 
-const primarySidebarDefs: SidebarItemDef[] = [
-  {
-    labelKey: "nav.projetos",
-    path: ROUTE_PATHS.presentations,
-    icon: FiFolder,
-    requiresAdmin: false,
-  },
-  {
-    labelKey: "nav.projetosInstitucionais",
-    path: ROUTE_PATHS.institutionalProjects,
-    icon: FiLayers,
-    requiresAdmin: true,
-  },
-  {
-    labelKey: "nav.administracao",
-    path: ROUTE_PATHS.adminAdministration,
-    icon: FiShield,
-    requiresAdmin: true,
-  },
-];
+const ROLE_LABEL: Record<TeamRole, string> = {
+  manager: "Gerente",
+  approver: "Aprovador",
+  member: "Membro",
+};
+
+/** Itens do menu conforme o papel no time ativo (o acesso é definido por time). */
+function sidebarDefsForRole(teamId: string | null, role: TeamRole | null, sectorProjects: boolean, headManager = false): SidebarItemDef[] {
+  const defs: SidebarItemDef[] = [
+    { labelKey: "Meus Times", path: ROUTE_PATHS.presentations, icon: FiGrid, requiresAdmin: false },
+  ];
+  if (teamId && (role === "manager" || role === "member")) {
+    defs.push({
+      labelKey: role === "manager" ? "Projetos do time" : "Meus projetos",
+      path: ROUTE_PATHS.teamDetail.replace(":teamId", teamId),
+      icon: FiFolder,
+      requiresAdmin: false,
+    });
+  }
+  if ((role === "manager" || headManager) && sectorProjects) {
+    defs.push({ labelKey: "Todos os projetos do setor", path: ROUTE_PATHS.institutionalProjects, icon: FiLayers, requiresAdmin: true });
+  }
+  // Head-manager administra o sistema todo: vê a Administração mesmo sem time escolhido.
+  if (role === "manager" || headManager) {
+    defs.push({ labelKey: "nav.administracao", path: ROUTE_PATHS.adminAdministration, icon: FiShield, requiresAdmin: true });
+  }
+  return defs;
+}
 
 const settingsSidebarDef: SidebarItemDef = {
   labelKey: "nav.configuracoes",
@@ -91,17 +101,21 @@ function SidebarLink({
 }
 
 function SidebarContent({
-  canSeeAdminModules,
   onNavigate,
   onLogout,
 }: {
-  canSeeAdminModules: boolean;
+  canSeeAdminModules?: boolean;
   onNavigate?: () => void;
   onLogout?: () => void;
 }) {
   const { t } = useTranslation();
-  const visiblePrimaryDefs = primarySidebarDefs.filter(
-    (def) => !def.requiresAdmin || canSeeAdminModules,
+  const { user } = useAuth();
+  const { team, role } = useActiveTeam(user);
+  const visiblePrimaryDefs = sidebarDefsForRole(
+    team?.id ?? null,
+    role,
+    canSeeSectorProjects(user, team),
+    !!user?.head_manager,
   );
 
   return (
@@ -110,6 +124,13 @@ function SidebarContent({
         className="flex-1 px-4 py-6"
         aria-label={t("accessibility.sidebarNav")}
       >
+        {team && role && (
+          <div className="mb-4 rounded-2xl border border-[#dbe7f3] bg-white px-4 py-3">
+            <p className="text-[0.7rem] font-semibold uppercase tracking-wider text-[#8a8a8a]">Time atual</p>
+            <p className="mt-0.5 text-[0.92rem] font-bold leading-tight text-[#1e1e1e]">{team.name}</p>
+            <p className="mt-0.5 text-[0.78rem] font-semibold text-[#1675b8]">{ROLE_LABEL[role]}</p>
+          </div>
+        )}
         <div className="space-y-3">
           {visiblePrimaryDefs.map((def) => (
             <SidebarLink key={def.path} def={def} onNavigate={onNavigate} />
@@ -212,10 +233,18 @@ function ApproverCenterNav({ isSettings }: { isSettings: boolean }) {
   return (
     <>
       <NavLink
-        to={ROUTE_PATHS.teams}
-        className={`${approverNavPillClass} ${!isSettings ? approverActivePillClass : ""}`}
+        to={ROUTE_PATHS.presentations}
+        end
+        className={({ isActive }) => `${approverNavPillClass} ${isActive ? approverActivePillClass : ""}`}
       >
-        Times
+        Meus Times
+      </NavLink>
+      <div aria-hidden="true" className="h-6 w-0.5 bg-white/30" />
+      <NavLink
+        to={ROUTE_PATHS.teams}
+        className={({ isActive }) => `${approverNavPillClass} ${isActive ? approverActivePillClass : ""}`}
+      >
+        Aprovações
       </NavLink>
       <div aria-hidden="true" className="h-6 w-0.5 bg-white/30" />
       <NavLink
@@ -235,7 +264,7 @@ const adminNavPillClass =
   "flex h-10 items-center justify-center rounded-[50px] border border-transparent px-3 text-[1rem] font-semibold whitespace-nowrap !text-white transition-all hover:-translate-y-0.5 hover:border-[#1675b8] hover:bg-[rgba(22,117,184,0.5)] hover:shadow-[0_4px_12px_rgba(0,0,0,0.12)] focus:outline-none focus:ring-4 focus:ring-white/25 lg:h-11 lg:px-3.5 lg:text-[1.05rem]";
 const adminActivePillClass = "border-[#1675b8] bg-[rgba(22,117,184,0.5)] shadow-[0_4px_12px_rgba(0,0,0,0.12)]";
 
-function AdminCenterNav({ canCreate }: { canCreate: boolean }) {
+function AdminCenterNav({ createTo }: { createTo: string | null }) {
   return (
     <>
       <NavLink
@@ -243,13 +272,13 @@ function AdminCenterNav({ canCreate }: { canCreate: boolean }) {
         end
         className={({ isActive }) => `${adminNavPillClass} ${isActive ? adminActivePillClass : ""}`}
       >
-        Projetos
+        Meus Times
       </NavLink>
-      {canCreate && (
+      {createTo && (
         <>
           <div aria-hidden="true" className="h-6 w-0.5 bg-white/30" />
           <NavLink
-            to={ROUTE_PATHS.createPresentation}
+            to={createTo}
             end
             className={({ isActive }) => `${adminNavPillClass} ${isActive ? adminActivePillClass : ""}`}
           >
@@ -283,9 +312,9 @@ function ApproverMinimalLayout() {
       <AuthenticatedHeader
         canCreate={false}
         customCenterNav={<ApproverCenterNav isSettings={isSettings} />}
-        logoTo={ROUTE_PATHS.teams}
+        logoTo={ROUTE_PATHS.presentations}
         onLogout={handleLogout}
-        presentationsTo={ROUTE_PATHS.teams}
+        presentationsTo={ROUTE_PATHS.presentations}
         showDesktopLogo
         showMobileLogo
         user={user}
@@ -316,6 +345,7 @@ function AdminConsoleLayoutContent() {
   const { t } = useTranslation();
   const canSeeAdminModules = canAccessAdminModules(user);
   const canSeeCreateFlow = canCreatePresentations(user);
+  const { team: activeTeam, role: activeRole } = useActiveTeam(user);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const notificationsHook = useNotifications();
 
@@ -335,11 +365,11 @@ function AdminConsoleLayoutContent() {
     return () => document.removeEventListener("mousedown", handleClick);
   }, [notificationsHook]);
 
-  // Pure approvers (no creator capability in any team) use minimal layout for settings/account.
-  // For other pages, redirect to /times (approval queue). Mixed users (approver + creator) get full layout.
+  // Quem só aprova usa o layout mínimo em "Meus Times" (tela inicial), Configurações e Minha Conta;
+  // as demais páginas levam à fila de aprovação. Perfis mistos recebem o layout completo.
   const isStrictApproverOnly = !canSeeCreateFlow && !canSeeAdminModules && (user?.approver || user?.teams?.some((t) => t.approver));
   if (isStrictApproverOnly) {
-    const minimalPages: string[] = [ROUTE_PATHS.myAccount, ROUTE_PATHS.settings];
+    const minimalPages: string[] = [ROUTE_PATHS.presentations, ROUTE_PATHS.myAccount, ROUTE_PATHS.settings];
     if (minimalPages.includes(location.pathname)) {
       return <ApproverMinimalLayout />;
     }
@@ -377,7 +407,15 @@ function AdminConsoleLayoutContent() {
 
       <AuthenticatedHeader
         canCreate={false}
-        customCenterNav={<AdminCenterNav canCreate={canSeeCreateFlow} />}
+        customCenterNav={
+          <AdminCenterNav
+            createTo={
+              activeTeam && (activeRole === "member" || activeRole === "manager")
+                ? `${ROUTE_PATHS.createPresentation}?teamId=${activeTeam.id}`
+                : null
+            }
+          />
+        }
         logoTo={ROUTE_PATHS.presentations}
         notifications={{
           items: notificationsHook.notifications,

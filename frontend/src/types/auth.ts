@@ -21,6 +21,8 @@ export type UserAccount = {
   approver?: boolean;
   areaManager?: boolean;
   sectorManager?: boolean;
+  /** Times dos setores que a pessoa gerencia (nesses times ela tem papel de gerente). */
+  sectorManagerTeamIds?: string[];
   teams?: Array<{ id: string; name: string; sectorId: string; sectorName: string; areaManager: boolean; approver: boolean }>;
 };
 

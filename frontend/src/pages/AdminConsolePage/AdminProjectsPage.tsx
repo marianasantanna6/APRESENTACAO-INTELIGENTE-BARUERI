@@ -24,6 +24,7 @@ import type { AuthSessionUser } from "../../types/auth";
 import type { EmployeeDirectoryEntry, SetorEntry, TimeEntry } from "../../types/admin";
 import type { ProjectStatus } from "../../types/project";
 import { ROUTE_PATHS } from "../../router/paths";
+import { roleInTeam, setActiveTeamId } from "../../lib/activeTeam";
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
 
@@ -155,11 +156,22 @@ function ManagerProjectsView() {
   );
 
   function handleStatusTab(key: StatusFilter) {
-    setSearchParams(key === "all" ? {} : { status: key }, { replace: true });
+    const next: Record<string, string> = {};
+    if (searchParams.get("ver")) next.ver = searchParams.get("ver") as string;
+    if (key !== "all") next.status = key;
+    setSearchParams(next, { replace: true });
   }
 
   return (
     <div className="mx-auto max-w-5xl space-y-7">
+      {(user?.teams?.length ?? 0) > 0 && (
+        <Link
+          to={ROUTE_PATHS.presentations}
+          className="inline-flex items-center gap-1.5 text-[0.88rem] font-semibold text-[#1675b8] hover:underline"
+        >
+          ← Meus Times
+        </Link>
+      )}
       {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
@@ -325,36 +337,46 @@ function ManagerProjectsView() {
 export default function AdminProjectsPage() {
   const { user } = useAuth();
   const { setores, times, employees } = useAdminConsole();
+  const [searchParams] = useSearchParams();
 
   if (!user) return null;
 
-  // Managers veem suas próprias apresentações; usuários comuns veem seus times
-  if (canAccessAdminModules(user)) {
+  const hasTeams = !!user.teams && user.teams.length > 0;
+  const canCreate = canCreatePresentations(user);
+
+  // "Minhas apresentações": lista dos projetos da própria pessoa, aberta a partir de Meus Times.
+  if (searchParams.get("ver") === "minhas" && canCreate) {
     return <ManagerProjectsView />;
   }
 
-  if (user.head_manager) {
-    return <HeadManagerView setores={setores} times={times} employees={employees} />;
-  }
-
-  if (!user.teams || user.teams.length === 0) {
+  // "Meus Times" é a tela inicial de todos os perfis com times: a pessoa escolhe o time
+  // e exerce nele a sua função (criar, aprovar ou gerenciar).
+  if (!hasTeams) {
+    if (user.head_manager) {
+      return <HeadManagerView setores={setores} times={times} employees={employees} />;
+    }
+    if (canAccessAdminModules(user)) {
+      return <ManagerProjectsView />;
+    }
     return <NoTeamsState />;
   }
 
-  const sectors = groupTeamsBySector(user.teams);
+  const sectors = groupTeamsBySector(user.teams ?? []);
 
   return (
     <div className="mx-auto max-w-5xl space-y-8">
-      <header>
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[linear-gradient(135deg,#4f84c4,#1675b8)]">
-            <FiGrid className="h-4.5 w-4.5 text-white" />
+      <header className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[linear-gradient(135deg,#4f84c4,#1675b8)]">
+              <FiGrid className="h-4.5 w-4.5 text-white" />
+            </div>
+            <h1 className="text-[1.5rem] font-bold text-[#1e1e1e]">Meus Times</h1>
           </div>
-          <h1 className="text-[1.5rem] font-bold text-[#1e1e1e]">Meus Times</h1>
+          <p className="mt-1.5 text-[0.88rem] text-[#6b7280]">
+            Selecione um time para exercer a sua função nele: criar, aprovar ou gerenciar apresentações.
+          </p>
         </div>
-        <p className="mt-1.5 text-[0.88rem] text-[#6b7280]">
-          Selecione um time para criar ou aprovar apresentações.
-        </p>
       </header>
 
       <div className="space-y-6">
@@ -392,11 +414,13 @@ function SectorCard({
     sector.teams.some((t) => t.areaManager);
 
   function handleTeamClick(team: UserTeam) {
-    if (team.approver && !team.areaManager) {
-      // Pure approver for this team → approval queue
-      navigate(ROUTE_PATHS.teams);
+    // O time escolhido define o papel e, com ele, as telas e o menu.
+    setActiveTeamId(team.id);
+    if (roleInTeam(user, team) === "approver") {
+      // Aprovador neste time → fila de aprovação já filtrada por ele
+      navigate(`${ROUTE_PATHS.teams}?time=${encodeURIComponent(team.name)}`);
     } else {
-      // Can create → team detail page (shows existing projects + "Nova" button)
+      // Gerente ou membro → página do time (projetos; gerente também vê os membros)
       navigate(ROUTE_PATHS.teamDetail.replace(":teamId", team.id));
     }
   }
@@ -454,7 +478,11 @@ function SectorCard({
 // ─── TeamSquare ────────────────────────────────────────────────────────────────
 
 function TeamSquare({ team, onClick }: { team: UserTeam; onClick: () => void }) {
-  const isApproverOnly = team.approver && !team.areaManager;
+  const { user } = useAuth();
+  const role = roleInTeam(user, team);
+  const isApproverOnly = role === "approver";
+  // O selo segue o papel no time (gestor do setor e head-manager contam como gerente).
+  team = { ...team, areaManager: role === "manager", approver: role === "approver" };
 
   return (
     <button
