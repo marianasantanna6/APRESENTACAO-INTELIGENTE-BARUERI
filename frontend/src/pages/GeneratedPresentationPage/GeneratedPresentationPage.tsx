@@ -22,6 +22,7 @@ import {
 } from "react-icons/fi";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import AuthenticatedHeader from "../../components/AuthenticatedHeader";
+import { headerNavActivePillClass, headerNavPillClass } from "../../components/headerNav";
 import { ShareModal } from "../../components/ShareModal";
 import { SlideImagePresenter } from "../../components/SlideImagePresenter";
 import { useAuth } from "../../context";
@@ -741,7 +742,9 @@ export default function GeneratedPresentationPage() {
         returnTo === ROUTE_PATHS.teams ? (
           <Link
             to={returnTo}
-            className="flex h-10 items-center justify-center rounded-[50px] border border-[#1675b8] bg-[rgba(22,117,184,0.5)] px-3 text-[1rem] font-semibold text-white shadow-[0_4px_12px_rgba(0,0,0,0.12)] lg:h-11 lg:px-3.5"
+            aria-current="page"
+            data-header-link="pill"
+            className={`${headerNavPillClass} ${headerNavActivePillClass}`}
           >
             Projetos Pendentes
           </Link>

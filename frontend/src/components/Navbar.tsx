@@ -4,8 +4,9 @@ import { Link } from "react-router-dom";
 import { BarueriLogo } from "./BarueriLogo";
 import { ROUTE_PATHS } from "../router";
 
+// Sem "display" aqui: cada uso diz quando aparece (senão inline-flex venceria o hidden).
 const iconButtonClass =
-  "inline-flex h-11 items-center justify-center gap-2.5 rounded-full px-3 text-[1rem] font-bold !text-white transition-all hover:-translate-y-0.5 hover:bg-white/12 focus:outline-none focus:ring-4 focus:ring-white/25 sm:px-4 lg:text-[1.08rem]";
+  "h-11 shrink-0 items-center justify-center gap-2.5 rounded-full px-3 text-[1rem] font-bold !text-white transition-all hover:-translate-y-0.5 hover:bg-white/12 focus:outline-none focus:ring-4 focus:ring-white/25 sm:px-4 lg:text-[1.08rem]";
 
 const navItems = [
   { href: "#sobre", label: "Sobre" },
@@ -55,9 +56,9 @@ function Navbar() {
             to={ROUTE_PATHS.login}
             aria-label="Abrir login"
             data-header-action="button"
-            className={iconButtonClass}
+            className={`${iconButtonClass} inline-flex`}
           >
-            <FiUser className="h-5.5 w-5.5 text-white" />
+            <FiUser className="h-5 w-5 shrink-0 text-white" />
             <span className="hidden text-white sm:inline">Login</span>
           </Link>
 
@@ -67,7 +68,7 @@ function Navbar() {
             data-header-action="button"
             className={`${iconButtonClass} hidden md:inline-flex`}
           >
-            <FiHelpCircle className="h-5.5 w-5.5 text-white" />
+            <FiHelpCircle className="h-5 w-5 shrink-0 text-white" />
             <span className="hidden text-white sm:inline">Ajuda</span>
           </Link>
 

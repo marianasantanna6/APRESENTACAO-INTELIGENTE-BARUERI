@@ -1,11 +1,17 @@
 import { useEffect, useRef, useState } from "react";
-import { FiBell, FiCheck, FiHelpCircle, FiLogOut, FiMenu, FiX } from "react-icons/fi";
+import { FiBell, FiCheck, FiHelpCircle, FiLogOut, FiMenu, FiUser, FiX } from "react-icons/fi";
 import { Link } from "react-router-dom";
 import { BarueriLogo } from "./BarueriLogo";
 import { ROUTE_PATHS } from "../router/paths";
 import type { AuthSessionUser } from "../types/auth";
 import { AdminAvatar } from "./AdminConsole";
 import { useNotifications } from "../hooks/useNotifications";
+import {
+  headerIconClass,
+  headerNavActivePillClass,
+  headerNavDividerClass,
+  headerNavPillClass,
+} from "./headerNav";
 
 type HeaderActiveItem = "create" | "presentations";
 
@@ -22,14 +28,15 @@ type AuthenticatedHeaderProps = {
   user: AuthSessionUser | null;
 };
 
-const navPillClass =
-  "flex h-10 items-center justify-center rounded-[50px] border border-transparent px-3 text-[1rem] font-semibold whitespace-nowrap !text-white transition-all hover:-translate-y-0.5 hover:border-[#1675b8] hover:bg-[rgba(22,117,184,0.5)] hover:shadow-[0_4px_12px_rgba(0,0,0,0.12)] focus:outline-none focus:ring-4 focus:ring-white/25 lg:h-11 lg:px-3.5 lg:text-[1.05rem]";
-const activeNavPillClass =
-  "border-[#1675b8] bg-[rgba(22,117,184,0.5)] shadow-[0_4px_12px_rgba(0,0,0,0.12)]";
+const navPillClass = headerNavPillClass;
+const activeNavPillClass = headerNavActivePillClass;
+// Sem "display" aqui: cada uso diz quando aparece (senão inline-flex venceria o hidden).
 const iconButtonClass =
-  "inline-flex h-11 items-center justify-center gap-2 rounded-full px-3 text-[1rem] font-bold !text-white transition-all hover:-translate-y-0.5 hover:bg-white/12 focus:outline-none focus:ring-4 focus:ring-white/25 sm:px-3.5 lg:text-[1.08rem]";
+  "h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-full px-3 text-[1.05rem] font-bold whitespace-nowrap !text-white transition-all hover:-translate-y-0.5 hover:bg-white/12 focus:outline-none focus:ring-4 focus:ring-white/25";
 const accountPillClass =
-  "inline-flex items-center gap-2 rounded-full bg-white/12 px-2.5 py-2 !text-white transition hover:-translate-y-0.5 hover:bg-white/18 focus:outline-none focus:ring-4 focus:ring-white/25 sm:px-3";
+  "h-14 shrink-0 items-center gap-2 rounded-full bg-white/12 px-2 !text-white transition hover:-translate-y-0.5 hover:bg-white/18 focus:outline-none focus:ring-4 focus:ring-white/25 xl:pr-3.5";
+const mobileItemClass =
+  "inline-flex h-11 items-center gap-2 rounded-[8px] px-3 text-left text-[0.94rem] font-semibold !text-white transition-all hover:-translate-y-0.5 hover:bg-white/12 focus:outline-none focus:ring-4 focus:ring-white/25";
 
 /** Sino com as aprovações e rejeições dos projetos do usuário; aparece em toda página logada. */
 function NotificationBell({ userId }: { userId: string }) {
@@ -48,17 +55,17 @@ function NotificationBell({ userId }: { userId: string }) {
   }, [isOpen, close]);
 
   return (
-    <div ref={containerRef} className="relative hidden md:block">
+    <div ref={containerRef} className="relative shrink-0">
       <button
         type="button"
         data-notif-btn
         aria-label={`Notificações${unreadCount > 0 ? ` (${unreadCount} não lidas)` : ""}`}
         onClick={isOpen ? close : open}
         data-header-action="button"
-        className={`${iconButtonClass}`}
+        className={`${iconButtonClass} inline-flex`}
       >
         <span className="relative">
-          <FiBell className="h-5.5 w-5.5 text-white" />
+          <FiBell className={headerIconClass} />
           {unreadCount > 0 && (
             <span className="absolute -right-1.5 -top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-[#ef4444] text-[0.6rem] font-bold text-white">
               {unreadCount > 9 ? "9+" : unreadCount}
@@ -68,7 +75,7 @@ function NotificationBell({ userId }: { userId: string }) {
       </button>
 
       {isOpen && (
-        <div data-notif-panel className="absolute right-0 top-full z-50 mt-2 w-80 rounded-2xl border border-[#e5e7eb] bg-white shadow-[0_12px_40px_rgba(20,33,51,0.18)]">
+        <div data-notif-panel className="absolute right-0 top-full z-50 mt-2 w-[min(20rem,calc(100vw-2rem))] rounded-2xl border border-[#e5e7eb] bg-white shadow-[0_12px_40px_rgba(20,33,51,0.18)]">
           <div className="flex items-center justify-between border-b border-[#f3f4f6] px-4 py-3">
             <h3 className="text-[0.88rem] font-bold text-[#1e1e1e]">Notificações</h3>
             <button
@@ -152,10 +159,10 @@ function getLogoVisibilityClass(
   }
 
   if (showDesktopLogo) {
-    return "hidden md:inline-flex";
+    return "hidden lg:inline-flex";
   }
 
-  return "md:hidden";
+  return "lg:hidden";
 }
 
 export default function AuthenticatedHeader({
@@ -177,17 +184,49 @@ export default function AuthenticatedHeader({
     setIsMobileMenuOpen(false);
   }
 
+  // Layout da navbar (igual em todas as telas logadas):
+  // - telas grandes (lg+): logo | menu central | conta, sino, Ajuda, Sair;
+  // - abaixo de lg: logo | sino + menu hambúrguer (o painel repete o menu central e as ações).
+  // As colunas laterais nunca ficam menores que o próprio conteúdo, então nada encolhe
+  // nem sai do lugar quando o nome do usuário ou o menu central são longos.
+  const centerNav = customCenterNav ?? (
+    <>
+      {canCreate ? (
+        <>
+          <Link
+            to={ROUTE_PATHS.createPresentation}
+            aria-current={activeItem === "create" ? "page" : undefined}
+            data-header-link="pill"
+            className={`${navPillClass} min-w-[118px] ${activeItem === "create" ? activeNavPillClass : ""}`}
+          >
+            Criar
+          </Link>
+          <div aria-hidden="true" data-header-divider className={headerNavDividerClass} />
+        </>
+      ) : null}
+
+      <Link
+        to={presentationsTo}
+        aria-current={activeItem === "presentations" ? "page" : undefined}
+        data-header-link="pill"
+        className={`${navPillClass} ${activeItem === "presentations" ? activeNavPillClass : ""}`}
+      >
+        Minhas apresentações
+      </Link>
+    </>
+  );
+
   return (
     <header
       data-surface="header"
       className="sticky top-0 z-20 border-b backdrop-blur"
     >
-      <div className="grid w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-4 px-4 py-4 sm:px-6 lg:px-8 xl:px-10">
-        <div className="flex min-w-0 items-center">
+      <div className="mx-auto grid min-h-[88px] w-full max-w-[1600px] grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)] items-center gap-4 px-4 py-4 sm:px-6 lg:px-8 xl:px-10">
+        <div className="col-start-1 flex min-w-0 items-center">
           <Link
             to={logoTo}
             aria-label="Ir para a área logada"
-            className={getLogoVisibilityClass(showDesktopLogo, showMobileLogo)}
+            className={`shrink-0 ${getLogoVisibilityClass(showDesktopLogo, showMobileLogo)}`}
             onClick={handleCloseMobileMenu}
           >
             <BarueriLogo variant="light" brasaoSize={38} />
@@ -196,47 +235,18 @@ export default function AuthenticatedHeader({
 
         <nav
           aria-label="Área logada"
-          className="hidden items-center justify-center gap-2.5 justify-self-center text-[15px] font-semibold text-white md:flex lg:gap-3 lg:text-[16px]"
+          className="col-start-2 hidden items-center justify-center gap-3 justify-self-center text-white lg:flex"
         >
-          {customCenterNav ?? (
-            <>
-              {canCreate ? (
-                <>
-                  <Link
-                    to={ROUTE_PATHS.createPresentation}
-                    aria-current={activeItem === "create" ? "page" : undefined}
-                    data-header-link="pill"
-                    className={`${navPillClass} w-[112px] lg:w-[118px] ${activeItem === "create" ? activeNavPillClass : ""}`}
-                  >
-                    Criar
-                  </Link>
-                  <div
-                    aria-hidden="true"
-                    data-header-divider
-                    className="h-6 w-0.5 bg-white/30"
-                  />
-                </>
-              ) : null}
-
-              <Link
-                to={presentationsTo}
-                aria-current={activeItem === "presentations" ? "page" : undefined}
-                data-header-link="pill"
-                className={`${navPillClass} ${activeItem === "presentations" ? activeNavPillClass : ""}`}
-              >
-                Minhas apresentações
-              </Link>
-            </>
-          )}
+          {centerNav}
         </nav>
 
-        <div className="flex min-w-0 items-center justify-self-end gap-2 sm:gap-3">
+        <div className="col-start-3 flex items-center justify-self-end gap-2 xl:gap-3">
           {showMobilePresentationsShortcut ? (
             <Link
               to={presentationsTo}
               data-header-action="button"
               onClick={handleCloseMobileMenu}
-              className="inline-flex h-10.5 max-w-[11rem] items-center justify-center rounded-[8px] px-2.5 text-[0.82rem] font-semibold !text-white transition-all hover:-translate-y-0.5 hover:bg-white/12 focus:outline-none focus:ring-4 focus:ring-white/25 md:hidden"
+              className="hidden h-11 shrink-0 items-center justify-center rounded-[8px] px-2.5 text-[0.9rem] font-semibold whitespace-nowrap !text-white transition-all hover:-translate-y-0.5 hover:bg-white/12 focus:outline-none focus:ring-4 focus:ring-white/25 sm:inline-flex lg:hidden"
             >
               Apresentações
             </Link>
@@ -246,20 +256,21 @@ export default function AuthenticatedHeader({
             <Link
               to={ROUTE_PATHS.myAccount}
               aria-label="Abrir Minha Conta"
+              title={user.name}
               data-header-account="button"
               onClick={handleCloseMobileMenu}
-              className={`${accountPillClass} hidden md:inline-flex`}
+              className={`${accountPillClass} hidden lg:inline-flex`}
             >
               <AdminAvatar
                 name={user.name}
                 imageSrc={user.avatarDataUrl}
-                sizeClassName="h-10 w-10"
+                sizeClassName="h-10 w-10 shrink-0"
                 textClassName="text-[0.82rem]"
                 className="ring-2 ring-white/60"
               />
-              <div className="hidden max-w-[136px] leading-tight lg:block xl:max-w-[160px]">
-                <p className="truncate text-sm font-semibold !text-white">{user.name}</p>
-              </div>
+              <span className="hidden max-w-[160px] truncate text-sm font-semibold !text-white xl:block">
+                {user.name}
+              </span>
             </Link>
           ) : null}
 
@@ -268,23 +279,25 @@ export default function AuthenticatedHeader({
           <Link
             to={ROUTE_PATHS.help}
             aria-label="Ajuda"
+            title="Ajuda"
             data-header-action="button"
-            className={`${iconButtonClass} hidden md:inline-flex`}
+            className={`${iconButtonClass} hidden lg:inline-flex`}
           >
-            <FiHelpCircle className="h-5.5 w-5.5 text-white" />
-            <span className="hidden text-white sm:inline">Ajuda</span>
+            <FiHelpCircle className={headerIconClass} />
+            <span className="hidden text-white xl:inline">Ajuda</span>
           </Link>
 
           {onLogout ? (
             <button
               type="button"
               aria-label="Encerrar sessão"
+              title="Sair"
               onClick={onLogout}
               data-header-action="button"
-              className={`${iconButtonClass} hidden md:inline-flex`}
+              className={`${iconButtonClass} hidden lg:inline-flex`}
             >
-              <FiLogOut className="h-5.5 w-5.5 text-white" />
-              <span className="hidden text-white sm:inline">Sair</span>
+              <FiLogOut className={headerIconClass} />
+              <span className="hidden text-white xl:inline">Sair</span>
             </button>
           ) : null}
 
@@ -295,12 +308,12 @@ export default function AuthenticatedHeader({
               aria-expanded={isMobileMenuOpen}
               onClick={() => setIsMobileMenuOpen((current) => !current)}
               data-header-action="button"
-              className="inline-flex h-11 w-11 items-center justify-center rounded-full !text-white transition-all hover:-translate-y-0.5 hover:bg-white/12 focus:outline-none focus:ring-4 focus:ring-white/25 md:hidden"
+              className={`${iconButtonClass} inline-flex w-11 px-0 lg:hidden`}
             >
               {isMobileMenuOpen ? (
-                <FiX className="h-5 w-5 text-white" />
+                <FiX className={headerIconClass} />
               ) : (
-                <FiMenu className="h-5 w-5 text-white" />
+                <FiMenu className={headerIconClass} />
               )}
             </button>
           ) : null}
@@ -310,38 +323,25 @@ export default function AuthenticatedHeader({
       {shouldShowMobileMenu && isMobileMenuOpen ? (
         <div
           data-header-mobile-panel
-          className="border-t px-4 pb-4 pt-3 md:hidden"
+          className="border-t px-4 pb-4 pt-3 lg:hidden"
         >
           <nav aria-label="Menu logado mobile" className="grid gap-2">
-            {canCreate ? (
-              <Link
-                to={ROUTE_PATHS.createPresentation}
-                aria-current={activeItem === "create" ? "page" : undefined}
-                onClick={handleCloseMobileMenu}
-                data-header-link="pill"
-                className={`inline-flex h-11 items-center rounded-[8px] px-3 text-[0.94rem] font-semibold !text-white transition-all hover:-translate-y-0.5 hover:bg-white/12 focus:outline-none focus:ring-4 focus:ring-white/25 ${activeItem === "create" ? activeNavPillClass : ""}`}
-              >
-                Criar
-              </Link>
-            ) : null}
-
-            <Link
-              to={presentationsTo}
-              aria-current={activeItem === "presentations" ? "page" : undefined}
+            {/* O mesmo menu central da tela grande, empilhado (sem os divisores). */}
+            <div
               onClick={handleCloseMobileMenu}
-              data-header-link="pill"
-              className={`inline-flex h-11 items-center rounded-[8px] px-3 text-[0.94rem] font-semibold !text-white transition-all hover:-translate-y-0.5 hover:bg-white/12 focus:outline-none focus:ring-4 focus:ring-white/25 ${activeItem === "presentations" ? activeNavPillClass : ""}`}
+              className="grid gap-2 [&>[aria-hidden=true]]:hidden [&>a]:h-11 [&>a]:justify-start [&>a]:rounded-[8px] [&>a]:text-[0.94rem]"
             >
-              Minhas apresentações
-            </Link>
+              {centerNav}
+            </div>
 
             {user ? (
               <Link
                 to={ROUTE_PATHS.myAccount}
                 onClick={handleCloseMobileMenu}
                 data-header-account="button"
-                className="inline-flex h-11 items-center rounded-[8px] px-3 text-[0.94rem] font-semibold !text-white transition-all hover:-translate-y-0.5 hover:bg-white/12 focus:outline-none focus:ring-4 focus:ring-white/25"
+                className={mobileItemClass}
               >
+                <FiUser className={headerIconClass} />
                 Minha conta
               </Link>
             ) : null}
@@ -350,8 +350,9 @@ export default function AuthenticatedHeader({
               to={ROUTE_PATHS.help}
               onClick={handleCloseMobileMenu}
               data-header-action="button"
-              className="inline-flex h-11 items-center rounded-[8px] px-3 text-[0.94rem] font-semibold !text-white transition-all hover:-translate-y-0.5 hover:bg-white/12 focus:outline-none focus:ring-4 focus:ring-white/25"
+              className={mobileItemClass}
             >
+              <FiHelpCircle className={headerIconClass} />
               Ajuda
             </Link>
 
@@ -363,8 +364,9 @@ export default function AuthenticatedHeader({
                   onLogout();
                 }}
                 data-header-action="button"
-                className="inline-flex h-11 items-center rounded-[8px] px-3 text-left text-[0.94rem] font-semibold text-white transition-all hover:-translate-y-0.5 hover:bg-white/12 focus:outline-none focus:ring-4 focus:ring-white/25"
+                className={mobileItemClass}
               >
+                <FiLogOut className={headerIconClass} />
                 Sair
               </button>
             ) : null}

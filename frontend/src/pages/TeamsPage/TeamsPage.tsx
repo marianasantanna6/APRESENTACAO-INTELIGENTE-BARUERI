@@ -24,6 +24,12 @@ import AuthenticatedHeader from "../../components/AuthenticatedHeader";
 import { useAuth } from "../../context";
 import { ROUTE_PATHS } from "../../router/paths";
 import type { ProjectCategory } from "../../types/project";
+import {
+  headerIconClass,
+  headerNavActivePillClass,
+  headerNavDividerClass,
+  headerNavPillClass,
+} from "../../components/headerNav";
 
 // ─── Tipos da API ─────────────────────────────────────────────────────────────
 
@@ -138,30 +144,33 @@ const CATEGORY_COLORS: Partial<Record<ProjectCategory, string>> = {
 
 // ─── Nav central do approver (Times + Configurações) ─────────────────────────
 
-const navPillClass =
-  "flex h-10 items-center justify-center rounded-[50px] border border-transparent px-3 text-[1rem] font-semibold whitespace-nowrap !text-white transition-all hover:-translate-y-0.5 hover:border-[#1675b8] hover:bg-[rgba(22,117,184,0.5)] hover:shadow-[0_4px_12px_rgba(0,0,0,0.12)] focus:outline-none focus:ring-4 focus:ring-white/25 lg:h-11 lg:px-3.5 lg:text-[1.05rem]";
-const activeNavPillClass = "border-[#1675b8] bg-[rgba(22,117,184,0.5)] shadow-[0_4px_12px_rgba(0,0,0,0.12)]";
+const navPillClass = headerNavPillClass;
+const activeNavPillClass = headerNavActivePillClass;
 
 function ApproverCenterNav({ isSettings }: { isSettings: boolean }) {
   return (
     <>
       {/* "Meus Times" é a tela inicial de todos os perfis (escolha do time e da função). */}
-      <Link to={ROUTE_PATHS.presentations} className={navPillClass}>
+      <Link to={ROUTE_PATHS.presentations} data-header-link="pill" className={navPillClass}>
         Meus Times
       </Link>
-      <div aria-hidden="true" className="h-6 w-0.5 bg-white/30" />
+      <div aria-hidden="true" data-header-divider className={headerNavDividerClass} />
       <Link
+        data-header-link="pill"
         to={ROUTE_PATHS.teams}
+        aria-current={!isSettings ? "page" : undefined}
         className={`${navPillClass} ${!isSettings ? activeNavPillClass : ""}`}
       >
         Aprovações
       </Link>
-      <div aria-hidden="true" className="h-6 w-0.5 bg-white/30" />
+      <div aria-hidden="true" data-header-divider className={headerNavDividerClass} />
       <Link
+        data-header-link="pill"
         to={ROUTE_PATHS.settings}
+        aria-current={isSettings ? "page" : undefined}
         className={`${navPillClass} ${isSettings ? activeNavPillClass : ""}`}
       >
-        <FiSettings className="mr-1.5 inline-block h-4 w-4" />
+        <FiSettings className={headerIconClass} />
         Configurações
       </Link>
     </>

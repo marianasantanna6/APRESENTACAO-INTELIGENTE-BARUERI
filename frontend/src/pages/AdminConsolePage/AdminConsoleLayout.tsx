@@ -24,6 +24,12 @@ import {
 } from "../../lib/accessControl";
 import { ROUTE_PATHS } from "../../router/paths";
 import { canSeeSectorProjects, type TeamRole, useActiveTeam } from "../../lib/activeTeam";
+import {
+  headerIconClass,
+  headerNavActivePillClass,
+  headerNavDividerClass,
+  headerNavPillClass,
+} from "../../components/headerNav";
 
 type SidebarItemDef = {
   labelKey: string;
@@ -224,33 +230,35 @@ function MobileSidebar({
 
 // ─── Nav central do approver (reutilizada do TeamsPage) ──────────────────────
 
-const approverNavPillClass =
-  "flex h-10 items-center justify-center rounded-[50px] border border-transparent px-3 text-[1rem] font-semibold whitespace-nowrap !text-white transition-all hover:-translate-y-0.5 hover:border-[#1675b8] hover:bg-[rgba(22,117,184,0.5)] hover:shadow-[0_4px_12px_rgba(0,0,0,0.12)] focus:outline-none focus:ring-4 focus:ring-white/25 lg:h-11 lg:px-3.5 lg:text-[1.05rem]";
-const approverActivePillClass = "border-[#1675b8] bg-[rgba(22,117,184,0.5)] shadow-[0_4px_12px_rgba(0,0,0,0.12)]";
+const approverNavPillClass = headerNavPillClass;
+const approverActivePillClass = headerNavActivePillClass;
 
 function ApproverCenterNav({ isSettings }: { isSettings: boolean }) {
   return (
     <>
       <NavLink
+        data-header-link="pill"
         to={ROUTE_PATHS.presentations}
         end
         className={({ isActive }) => `${approverNavPillClass} ${isActive ? approverActivePillClass : ""}`}
       >
         Meus Times
       </NavLink>
-      <div aria-hidden="true" className="h-6 w-0.5 bg-white/30" />
+      <div aria-hidden="true" data-header-divider className={headerNavDividerClass} />
       <NavLink
+        data-header-link="pill"
         to={ROUTE_PATHS.teams}
         className={({ isActive }) => `${approverNavPillClass} ${isActive ? approverActivePillClass : ""}`}
       >
         Aprovações
       </NavLink>
-      <div aria-hidden="true" className="h-6 w-0.5 bg-white/30" />
+      <div aria-hidden="true" data-header-divider className={headerNavDividerClass} />
       <NavLink
+        data-header-link="pill"
         to={ROUTE_PATHS.settings}
         className={`${approverNavPillClass} ${isSettings ? approverActivePillClass : ""}`}
       >
-        <FiSettings className="mr-1.5 inline-block h-4 w-4" />
+        <FiSettings className={headerIconClass} />
         Configurações
       </NavLink>
     </>
@@ -259,14 +267,14 @@ function ApproverCenterNav({ isSettings }: { isSettings: boolean }) {
 
 // ─── Nav central do admin console ────────────────────────────────────────────
 
-const adminNavPillClass =
-  "flex h-10 items-center justify-center rounded-[50px] border border-transparent px-3 text-[1rem] font-semibold whitespace-nowrap !text-white transition-all hover:-translate-y-0.5 hover:border-[#1675b8] hover:bg-[rgba(22,117,184,0.5)] hover:shadow-[0_4px_12px_rgba(0,0,0,0.12)] focus:outline-none focus:ring-4 focus:ring-white/25 lg:h-11 lg:px-3.5 lg:text-[1.05rem]";
-const adminActivePillClass = "border-[#1675b8] bg-[rgba(22,117,184,0.5)] shadow-[0_4px_12px_rgba(0,0,0,0.12)]";
+const adminNavPillClass = headerNavPillClass;
+const adminActivePillClass = headerNavActivePillClass;
 
 function AdminCenterNav({ createTo }: { createTo: string | null }) {
   return (
     <>
       <NavLink
+        data-header-link="pill"
         to={ROUTE_PATHS.presentations}
         end
         className={({ isActive }) => `${adminNavPillClass} ${isActive ? adminActivePillClass : ""}`}
@@ -275,8 +283,9 @@ function AdminCenterNav({ createTo }: { createTo: string | null }) {
       </NavLink>
       {createTo && (
         <>
-          <div aria-hidden="true" className="h-6 w-0.5 bg-white/30" />
+          <div aria-hidden="true" data-header-divider className={headerNavDividerClass} />
           <NavLink
+            data-header-link="pill"
             to={createTo}
             end
             className={({ isActive }) => `${adminNavPillClass} ${isActive ? adminActivePillClass : ""}`}

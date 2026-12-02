@@ -1063,6 +1063,13 @@ html[data-theme="dark"]:not([data-contrast="high"]) [data-status-chip] {
   color: var(--header-foreground) !important;
 }
 
+/* Ícones da navbar têm tamanho fixo: a regra global "svg { max-width: 100% }" os encolhia até
+   quase sumirem quando faltava espaço na linha. */
+[data-surface="header"] svg {
+  max-width: none;
+  flex-shrink: 0;
+}
+
 [data-surface="header"] :where([data-header-link], [data-header-action], [data-header-account]) {
   color: var(--header-foreground) !important;
 }
