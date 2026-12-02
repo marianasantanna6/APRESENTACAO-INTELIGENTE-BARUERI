@@ -313,12 +313,10 @@ export class ProjectsService {
       throw new BadRequestException('ID de projeto inválido');
     }
 
-    const visibleProjects = await this.find({ id }, userId, false);
-    if (visibleProjects.length === 0) {
+    if (!(await this.canView(id, userId))) {
       // Não revela se um projeto fora do escopo do usuário existe.
       throw new NotFoundException('Projeto não encontrado');
     }
-
     const project = await this.prisma.projects.findUnique({
       where: { id: BigInt(id) },
       select: { pptx_url: true, name: true },
@@ -511,6 +509,15 @@ export class ProjectsService {
     }
 
     return Buffer.from(await response.arrayBuffer());
+  }
+
+  /** Imagens dos slides e PDF gravados no JSON da apresentação (para a página pública). */
+  async getSlideImages(jsonUrl: string): Promise<{ images: string[]; pdfUrl: string | null }> {
+    const json = await this.downloadSlidesJson(jsonUrl);
+    const images = Array.isArray(json.imagens_slides)
+      ? json.imagens_slides.filter((src): src is string => typeof src === 'string')
+      : [];
+    return { images, pdfUrl: typeof json.pdf_url === 'string' ? json.pdf_url : null };
   }
 
   private async downloadSlidesJson(
@@ -1088,6 +1095,13 @@ export class ProjectsService {
       );
     }
 
+    // Ninguém aprova o próprio projeto, mesmo que vire aprovador do time depois de criá-lo.
+    if (project.user === BigInt(userId)) {
+      throw new ForbiddenException(
+        'Você não pode aprovar um projeto criado por você',
+      );
+    }
+
     if (project.status !== 1) {
       throw new ForbiddenException(
         'Apenas projetos em rascunho podem ser aprovados',
@@ -1202,6 +1216,12 @@ export class ProjectsService {
       );
     }
 
+    if (project.user === BigInt(userId)) {
+      throw new ForbiddenException(
+        'Você não pode rejeitar um projeto criado por você',
+      );
+    }
+
     if (project.status !== 1) {
       throw new ForbiddenException(
         'Apenas projetos em rascunho podem ser rejeitados',
@@ -1284,7 +1304,11 @@ export class ProjectsService {
       }));
   }
 
-  async find(
+  /**
+   * Monta o filtro de projetos que o usuário pode ver (o mesmo de GET /projects).
+   * Usado também para checar acesso a downloads e links de compartilhamento.
+   */
+  private async buildFindWhere(
     filters: {
       id?: string;
       name?: string;
@@ -1303,8 +1327,7 @@ export class ProjectsService {
       mine?: string;
     },
     userId: string,
-    includeSlidesJson = true,
-  ) {
+  ): Promise<any> {
     const authenticatedUserId = BigInt(userId);
 
     const authenticatedUser =
@@ -1501,6 +1524,38 @@ export class ProjectsService {
       }
     }
 
+    return where;
+  }
+
+  /** true se o usuário enxerga o projeto pelas mesmas regras de GET /projects. */
+  async canView(projectId: string, userId: string): Promise<boolean> {
+    const where = await this.buildFindWhere({ id: projectId }, userId);
+    const project = await this.prisma.projects.findFirst({ where, select: { id: true } });
+    return project !== null;
+  }
+
+  async find(
+    filters: {
+      id?: string;
+      name?: string;
+      user?: string;
+      team?: string;
+      family?: string;
+      main_department?: string;
+      related_departments?: string;
+      areas?: string;
+      ods?: string;
+      theme?: string;
+      awards?: string;
+      keywords?: string;
+      status?: string;
+      implementation_date?: string;
+      mine?: string;
+    },
+    userId: string,
+  ) {
+    const where = await this.buildFindWhere(filters, userId);
+
     let projects = await this.prisma.projects.findMany({
       where,
       orderBy: { version: 'asc' },
@@ -1581,7 +1636,7 @@ export class ProjectsService {
     return Promise.all(
       projects.map(async (project) => {
         const slidesJson =
-          includeSlidesJson && filters.id !== undefined && project.json_url
+          filters.id !== undefined && project.json_url
             ? await this.downloadSlidesJson(project.json_url)
             : null;
 

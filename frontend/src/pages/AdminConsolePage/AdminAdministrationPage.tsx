@@ -90,10 +90,12 @@ function EmployeeMobileCard({
   employee,
   onRemove,
   onHardDelete,
+  teamText,
 }: {
   canManageEmployees: boolean;
   isHeadManager: boolean;
   employee: EmployeeDirectoryEntry;
+  teamText: string;
   onRemove: (employee: EmployeeDirectoryEntry) => void;
   onHardDelete: (employee: EmployeeDirectoryEntry) => void;
 }) {
@@ -141,7 +143,7 @@ function EmployeeMobileCard({
       </div>
 
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
-        <MobileInfoField label="Equipe">{employee.team}</MobileInfoField>
+        <MobileInfoField label="Equipe">{teamText}</MobileInfoField>
         <MobileInfoField label="Setor">{employee.department}</MobileInfoField>
         <MobileInfoField label="Estado">
           <AdminStatusChip
@@ -261,22 +263,31 @@ export default function AdminAdministrationPage() {
   const isSectorManager = !user?.master_admin && !user?.head_manager && (user?.accessLevel === "admin_level_2" || !!user?.sectorManager);
   const isTeamManager = !user?.master_admin && !user?.head_manager && !isSectorManager && user?.accessLevel === "admin_level_1";
 
-  // times disponíveis para o filtro do sector manager (só os times do seu setor)
-  const timesInMySetor = useMemo(
-    () => times.filter((t) => t.secretariaNome === user?.department),
-    [times, user],
-  );
+  // Times do filtro do gestor de setor: todos os times dos setores que ele gerencia
+  // (o login já traz esses ids), mesmo que também seja gestor ou aprovador de algum deles.
+  const timesInMySetor = useMemo(() => {
+    const ids = new Set(user?.sectorManagerTeamIds ?? []);
+    return times
+      .filter((t) => ids.has(t.id) || (ids.size === 0 && t.secretariaNome === user?.department))
+      .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+  }, [times, user]);
 
+  // Uma pessoa pode estar em vários times: o filtro mostra quem está no time escolhido,
+  // e não só quem tem esse time como primeiro vínculo.
   const filteredEmployees = useMemo(() =>
     employees.filter((emp) => {
       if (statusFilter !== "all" && emp.status !== statusFilter) return false;
       // head_manager vê filtro de setor
-      if (setorFilter !== "all" && emp.department !== setorFilter) return false;
+      if (setorFilter !== "all" && !(emp.departments ?? [emp.department]).includes(setorFilter)) return false;
       // sector_manager vê filtro de time dentro do seu setor
-      if (timeFilter !== "all" && emp.team !== timeFilter) return false;
+      if (timeFilter !== "all" && !(emp.teams ?? [emp.team]).includes(timeFilter)) return false;
       return true;
     }),
   [employees, statusFilter, setorFilter, timeFilter]);
+
+  // Com um time filtrado, a coluna Equipe mostra esse time; sem filtro, todos os times.
+  const teamLabel = (emp: EmployeeDirectoryEntry) =>
+    timeFilter !== "all" ? timeFilter : emp.team;
 
   const filteredActivityLog = useMemo(() => {
     const query = logSearch.trim().toLowerCase();
@@ -575,6 +586,7 @@ export default function AdminAdministrationPage() {
                   canManageEmployees={canManageEmployees}
                   isHeadManager={isHeadManager}
                   employee={employee}
+                  teamText={teamLabel(employee)}
                   onRemove={handleOpenDeleteConfirmation}
                   onHardDelete={(emp) => { setEmployeePendingHardDelete(emp); setHardDeleteEmail(""); setHardDeletePassword(""); setHardDeleteError(""); }}
                 />
@@ -611,7 +623,7 @@ export default function AdminAdministrationPage() {
                           </div>
                         </td>
                         <td className="bg-white/72 px-5 py-2.5 text-[0.92rem] text-[#9b9b9b]">
-                          {employee.team}
+                          {teamLabel(employee)}
                         </td>
                         <td className="bg-white/72 px-5 py-2.5 text-[0.92rem] text-[#9b9b9b]">
                           {employee.department}

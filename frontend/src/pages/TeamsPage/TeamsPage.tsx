@@ -203,12 +203,13 @@ export default function TeamsPage() {
         const teamMap = new Map(teams.map((t) => [t.id, t]));
         const userMap = new Map(users.map((u) => [u.id, u]));
 
-        // A fila mostra só os rascunhos dos times em que a pessoa é aprovadora; gestores
-        // recebem do backend também rascunhos que gerenciam, mas não podem aprovar.
+        // A fila mostra só os rascunhos dos times em que a pessoa é aprovadora, e nunca os
+        // que ela mesma criou. Gestores (de time, de setor ou head-manager) recebem do backend
+        // também rascunhos que gerenciam, mas não aprovam.
         const approverTeamIds = new Set((user?.teams ?? []).filter((t) => t.approver).map((t) => t.id));
-        const queue = user?.head_manager
-          ? projects
-          : projects.filter((p) => p.team && approverTeamIds.has(p.team));
+        const queue = projects.filter(
+          (p) => p.team && approverTeamIds.has(p.team) && String(p.user) !== String(user?.id),
+        );
 
         const mapped: DraftProject[] = queue.map((p) => {
           const teamData = p.team ? teamMap.get(p.team) : undefined;

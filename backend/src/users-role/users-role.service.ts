@@ -419,6 +419,18 @@ export class UsersRoleService {
           'Apenas head-manager, sector-manager ou team-manager pode consultar vínculos',
         );
       }
+
+      // Gestor de setor gerencia todos os times do setor, não só aqueles em que também é
+      // gestor de time: sem isto, quem estava só em outro time do setor não aparecia.
+      if (managedSectorIds.length > 0) {
+        const sectorTeams = await this.prisma.teams.findMany({
+          where: { sector: { in: managedSectorIds } },
+          select: { id: true },
+        });
+        managedTeamIds = Array.from(
+          new Set([...managedTeamIds, ...sectorTeams.map((team) => team.id)]),
+        );
+      }
     }
 
     const result: Array<{

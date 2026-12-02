@@ -23,7 +23,6 @@ import {
   canCreatePresentations,
 } from "../../lib/accessControl";
 import { ROUTE_PATHS } from "../../router/paths";
-import { useNotifications } from "../../hooks/useNotifications";
 import { canSeeSectorProjects, type TeamRole, useActiveTeam } from "../../lib/activeTeam";
 
 type SidebarItemDef = {
@@ -347,23 +346,6 @@ function AdminConsoleLayoutContent() {
   const canSeeCreateFlow = canCreatePresentations(user);
   const { team: activeTeam, role: activeRole } = useActiveTeam(user);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
-  const notificationsHook = useNotifications();
-
-  useEffect(() => {
-    if (!notificationsHook.isOpen) return;
-    function handleClick(e: MouseEvent) {
-      const panel = document.querySelector("[data-notif-panel]");
-      const btn = document.querySelector("[data-notif-btn]");
-      if (
-        panel && !panel.contains(e.target as Node) &&
-        btn && !btn.contains(e.target as Node)
-      ) {
-        notificationsHook.close();
-      }
-    }
-    document.addEventListener("mousedown", handleClick);
-    return () => document.removeEventListener("mousedown", handleClick);
-  }, [notificationsHook]);
 
   // Quem só aprova usa o layout mínimo em "Meus Times" (tela inicial), Configurações e Minha Conta;
   // as demais páginas levam à fila de aprovação. Perfis mistos recebem o layout completo.
@@ -417,13 +399,6 @@ function AdminConsoleLayoutContent() {
           />
         }
         logoTo={ROUTE_PATHS.presentations}
-        notifications={{
-          items: notificationsHook.notifications,
-          unreadCount: notificationsHook.unreadCount,
-          isOpen: notificationsHook.isOpen,
-          onOpen: notificationsHook.open,
-          onClose: notificationsHook.close,
-        }}
         onLogout={handleLogout}
         presentationsTo={ROUTE_PATHS.presentations}
         showDesktopLogo

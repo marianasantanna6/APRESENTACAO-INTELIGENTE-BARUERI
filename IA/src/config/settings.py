@@ -63,6 +63,11 @@ EMBEDDING_DIMENSIONS = int(os.getenv("EMBEDDING_DIMENSIONS") or "1536")
 
 RESEARCH_VECTOR_DIMENSIONS = 1536
 GEMINI_MAX_ATTEMPTS = 5
+# Com o Gemini sobrecarregado (5xx/tempo esgotado), cada repetição também conta na cota diária
+# do plano gratuito (20 pedidos por modelo). Por isso, nesses erros, repete só 1 vez e passa
+# para o próximo modelo. O limite por minuto (429 com retryDelay curto) continua usando
+# GEMINI_MAX_ATTEMPTS.
+GEMINI_OVERLOAD_RETRIES = 1
 # Lido do .env (antes era fixo em 30 s e o valor do .env era ignorado). Respostas completas
 # do Gemini passam de 30 s com o serviço carregado, o que gerava tentativas repetidas.
 GEMINI_TIMEOUT_MS = int(os.getenv("GEMINI_TIMEOUT_MS") or "90000")

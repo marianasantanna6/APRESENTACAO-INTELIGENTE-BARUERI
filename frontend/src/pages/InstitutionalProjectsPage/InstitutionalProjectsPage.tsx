@@ -34,10 +34,14 @@ type ModalState =
 function applyFilters(
   list: ProjectSummary[],
   filters: ProjectFiltersState,
-  userDepartment: string,
-  canViewAll: boolean,
+  sectorTeamIds: string[] | null,
 ): ProjectSummary[] {
-  let result = canViewAll ? list : list.filter((p) => p.mainDepartment === userDepartment);
+  // O setor é definido pelo time do projeto. "Secretaria principal" é texto livre do
+  // formulário e não precisa coincidir com o nome do setor (ex.: "Secretaria de Inovação
+  // e Tecnologia" × "Secretaria de Inovação"), então comparar os nomes escondia tudo.
+  let result = sectorTeamIds
+    ? list.filter((p) => !!p.teamId && sectorTeamIds.includes(String(p.teamId)))
+    : list;
 
   if (filters.query) {
     const q = filters.query.toLowerCase();
@@ -91,11 +95,13 @@ export default function InstitutionalProjectsPage() {
   }
 
   // Filtragem
-  const canViewAll = perms.canViewAllPresentations();
-  const userDepartment = user?.department ?? "";
+  // Gestor institucional/admin vê tudo; gestor de setor vê os times dos setores que gerencia.
+  const canViewAll = perms.canViewAllPresentations() || !!user?.head_manager;
+  const sectorTeamIds = canViewAll ? null : user?.sectorManagerTeamIds ?? [];
   const filtered = useMemo(
-    () => applyFilters(projects, filters, userDepartment, canViewAll),
-    [projects, filters, userDepartment, canViewAll],
+    () => applyFilters(projects, filters, sectorTeamIds),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [projects, filters, canViewAll, sectorTeamIds?.join(",")],
   );
 
   // Secretarias únicas para o dropdown
@@ -182,7 +188,7 @@ export default function InstitutionalProjectsPage() {
         <RoleBanner
           role={resolvedRole as UserRole}
           userName={user.name}
-          department={userDepartment}
+          department={user.department ?? ""}
         />
       )}
 

@@ -21,6 +21,8 @@ export const ROUTE_PATHS = {
   forgotPassword: "/recuperar-senha",
   resetPassword: "/redefinir-senha",
   help: "/ajuda",
+  // Página pública (sem login) de um projeto aprovado compartilhado por link.
+  publicPresentation: "/p/:token",
 } as const;
 
 export type AppRoutePath = (typeof ROUTE_PATHS)[keyof typeof ROUTE_PATHS];

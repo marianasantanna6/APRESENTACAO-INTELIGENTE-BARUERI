@@ -73,7 +73,8 @@ def _format_number(val: float) -> str:
         return f"{val:,.0f}".replace(",", ".")
     if val.is_integer():
         return f"{val:.0f}"
-    return f"{val:.1f}".replace(".", ",")
+    # Até 2 casas: com 1 casa, 0,25 virava "0,2" (arredondamento para o par).
+    return f"{val:.2f}".rstrip("0").rstrip(".").replace(".", ",")
 
 
 def _wrap_label(label: str, width_chars: int) -> str:

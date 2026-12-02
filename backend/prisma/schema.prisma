@@ -63,6 +63,24 @@ model projects {
   teams               teams           @relation(fields: [team], references: [id])
   users               users           @relation(fields: [user], references: [id], map: "project_user_fkey")
   projects_logs       projects_logs[]
+  projects_shares     projects_shares[]
+}
+
+/// Links públicos de projetos aprovados (backend/supabase/migrations/001_projects_shares.sql).
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model projects_shares {
+  id         BigInt   @id @default(autoincrement())
+  project    BigInt
+  token      String   @unique
+  created_by BigInt   @map("created-by")
+  created_at DateTime @default(now()) @map("created-at") @db.Timestamptz(6)
+  active     Boolean  @default(true)
+  views      Int      @default(0)
+  projects   projects @relation(fields: [project], references: [id], onDelete: Cascade)
+  users      users    @relation(fields: [created_by], references: [id])
+
+  @@index([project], map: "projects_shares_project_idx")
+  @@map("projects-shares")
 }
 
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
@@ -114,6 +132,7 @@ model users {
   status        Boolean         @default(true)
   projects      projects[]
   projects_logs projects_logs[]
+  projects_shares projects_shares[]
   users_sectors users_sectors[]
   users_teams   users_teams[]
 }
