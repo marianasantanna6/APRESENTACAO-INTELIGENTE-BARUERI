@@ -19,7 +19,8 @@ backend/logs/
 IA/assets
 IA/output
 IA/tests
-IA/supabase
+IA/supabase/*
+!IA/supabase/migrations/
 IA/**/__pycache__/
 __pycache__/
 *.pyc
