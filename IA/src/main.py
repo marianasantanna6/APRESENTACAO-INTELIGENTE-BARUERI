@@ -58,6 +58,18 @@ class ResearchModelRateLimitError(RuntimeError):
     """O provedor recusou a geração por limite de requisições/quota."""
 
 
+class ResearchModelUnavailableError(RuntimeError):
+    """O provedor está sobrecarregado ou lento (503/504/tempo esgotado) em todos os modelos."""
+
+
+# O backend espera a IA por até 360 s. Para sempre responder antes disso (com a apresentação
+# ou com um erro claro), as chamadas ao modelo param de ser repetidas após MODEL_PHASE_SECONDS,
+# contados do início da geração, e a conversão em imagens usa só o tempo que sobrar.
+MODEL_PHASE_SECONDS = 210.0
+OVERALL_BUDGET_SECONDS = 330.0
+_MIN_SECONDS_FOR_NEW_CALL = 25.0
+
+
 def _output_path(title: str, presentation_id: str | None = None) -> Path:
     slug = unicodedata.normalize("NFKD", title).encode("ascii", "ignore").decode("ascii")
     slug = re.sub(r"[^a-zA-Z0-9]+", "_", slug).strip("_").lower() or "apresentacao"
@@ -193,6 +205,12 @@ def generate_research(
     if len(tema) > 300:
         raise ValueError("O tema de pesquisa pode ter no máximo 300 caracteres.")
 
+    inicio = time.monotonic()
+    prazo_modelos = inicio + MODEL_PHASE_SECONDS
+
+    def _ainda_da_tempo() -> bool:
+        return prazo_modelos - time.monotonic() > _MIN_SECONDS_FOR_NEW_CALL
+
     rag_status = "unavailable"
     memories = []
     try:
@@ -269,6 +287,9 @@ def generate_research(
     contexto_ia = contexto.to_chain_input()
 
     for modelo in modelos:
+        if not _ainda_da_tempo():
+            print(f"[AVISO] Tempo para chamar o modelo esgotado; {modelo} não será tentado.")
+            break
         try:
             chain = build_research_chain(modelo)
         except (FileNotFoundError, RuntimeError, ValueError) as exc:
@@ -302,7 +323,8 @@ def generate_research(
             try:
                 resposta = call_with_retry(
                     lambda: chain.invoke(entradas),
-                    retryable_exception=_transient_gemini_error,
+                    # Repete erros temporários só enquanto houver tempo para outra chamada.
+                    retryable_exception=lambda exc: _transient_gemini_error(exc) and _ainda_da_tempo(),
                     retryable_result=lambda _: False,
                     retry_after_exception=_gemini_retry_after,
                     attempts=GEMINI_MAX_ATTEMPTS,
@@ -407,7 +429,10 @@ def generate_research(
             return None
 
         # Imagens dos slides para o modo apresentador da interface (mesmo conteúdo do PPTX).
-        rendered = render_presentation_images(caminho, caminho.with_suffix(""))
+        rendered = render_presentation_images(
+            caminho, caminho.with_suffix(""),
+            budget_seconds=OVERALL_BUDGET_SECONDS - (time.monotonic() - inicio),
+        )
         if not rendered.ok:
             apresentacao["limitacoes"].append(
                 f"A pré-visualização em imagens não foi gerada: {rendered.error}."
@@ -434,6 +459,12 @@ def generate_research(
         raise ResearchModelRateLimitError(
             "O provedor de IA atingiu o limite de requisições. Tente novamente mais tarde "
             "ou configure outro modelo/provedor."
+        ) from ultimo_erro
+    if ultimo_erro is not None and _transient_gemini_error(ultimo_erro):
+        print(f"[ERRO] Provedor de IA sobrecarregado ou lento: {ultimo_erro}")
+        raise ResearchModelUnavailableError(
+            "O Gemini está sobrecarregado ou lento no momento e não respondeu a tempo. "
+            "Isso costuma passar em alguns minutos: tente gerar de novo."
         ) from ultimo_erro
     print(f"[ERRO] Não foi possível gerar uma apresentação válida: {ultimo_erro}")
     return None

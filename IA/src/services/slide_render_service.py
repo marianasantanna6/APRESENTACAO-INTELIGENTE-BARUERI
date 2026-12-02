@@ -148,7 +148,11 @@ def _render_once(soffice: str, pptx_path: Path, output_dir: Path, timeout: float
     return SlideRenderResult(pdf_path=pdf_path, images=images)
 
 
-def render_presentation_images(pptx_path: str | Path, output_dir: str | Path) -> SlideRenderResult:
+def render_presentation_images(
+    pptx_path: str | Path,
+    output_dir: str | Path,
+    budget_seconds: float | None = None,
+) -> SlideRenderResult:
     '''Gera ``apresentacao.pdf`` e ``slide_NN.webp`` em ``output_dir`` a partir do PPTX.
 
     Se uma tentativa falhar (LibreOffice travado, PDF incompleto etc.), tenta de novo com um
@@ -163,10 +167,12 @@ def render_presentation_images(pptx_path: str | Path, output_dir: str | Path) ->
             "LibreOffice não encontrado no servidor (instale-o ou defina LIBREOFFICE_PATH)"
         ))
 
+    # budget_seconds: tempo que ainda resta da geração inteira (a IA precisa responder ao backend).
+    budget = RENDER_TOTAL_BUDGET_SECONDS if budget_seconds is None else min(RENDER_TOTAL_BUDGET_SECONDS, budget_seconds)
     started = time.monotonic()
     errors: list[str] = []
     for attempt in range(1, RENDER_MAX_ATTEMPTS + 1):
-        remaining = RENDER_TOTAL_BUDGET_SECONDS - (time.monotonic() - started)
+        remaining = budget - (time.monotonic() - started)
         if remaining < RENDER_MIN_ATTEMPT_SECONDS:
             break
         result = _render_once(soffice, pptx_path, output_dir, min(CONVERSION_TIMEOUT_SECONDS, remaining))

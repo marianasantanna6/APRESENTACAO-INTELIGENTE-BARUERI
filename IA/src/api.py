@@ -12,7 +12,12 @@ if str(Path(__file__).resolve().parent) not in sys.path:
 
 from models.request import LegacyResearchRequest, ProjectGenerationRequest  # noqa: E402
 from config.settings import OUTPUT_DIR  # noqa: E402
-from main import ResearchGenerationError, ResearchModelRateLimitError, generate_research  # noqa: E402
+from main import (  # noqa: E402
+    ResearchGenerationError,
+    ResearchModelRateLimitError,
+    ResearchModelUnavailableError,
+    generate_research,
+)
 
 
 app = FastAPI(
@@ -82,6 +87,8 @@ def research(
         ) from exc
     except ResearchModelRateLimitError as exc:
         raise HTTPException(status_code=429, detail=str(exc)) from exc
+    except ResearchModelUnavailableError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
     except Exception as exc:
         print(f"[API] Falha não tratada durante pesquisa ({type(exc).__name__}).")
         raise HTTPException(status_code=502, detail="Não foi possível concluir a pesquisa.") from None

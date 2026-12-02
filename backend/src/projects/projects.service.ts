@@ -8,6 +8,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
+import { Agent } from 'undici';
 import { PrismaService } from '../prisma/prisma.service';
 import { normalizeText } from '../common/normalizer';
 import { CreateProjectsDto } from './dto/inputs-projects.dto';
@@ -28,6 +29,16 @@ const AI_BASE_URL = 'http://localhost:8000';
  * Em 01/12/2026 uma geração levou ~240 s, o limite antigo; 6 minutos dá folga.
  */
 const AI_RESEARCH_TIMEOUT_MS = 360_000;
+
+/**
+ * O fetch do Node desiste sozinho após 300 s sem resposta (headersTimeout do undici),
+ * antes do limite acima, e o erro aparecia como "não foi possível conectar". Este agente
+ * deixa o limite só no AbortSignal da chamada.
+ */
+const AI_DISPATCHER = new Agent({
+  headersTimeout: AI_RESEARCH_TIMEOUT_MS + 5_000,
+  bodyTimeout: AI_RESEARCH_TIMEOUT_MS + 5_000,
+});
 
 /** Tentativas de envio de cada arquivo ao Supabase Storage (falhas de rede são passageiras). */
 const STORAGE_UPLOAD_ATTEMPTS = 3;
@@ -83,10 +94,21 @@ export class ProjectsService {
         body: JSON.stringify(dto),
         // Inclui a conversão do PPTX em imagens (LibreOffice) feita pelo serviço de IA.
         signal: AbortSignal.timeout(AI_RESEARCH_TIMEOUT_MS),
-      });
-    } catch {
+        dispatcher: AI_DISPATCHER,
+      } as RequestInit);
+    } catch (error) {
+      const name = error instanceof Error ? error.name : '';
+      const cause = (error as { cause?: { code?: string } })?.cause?.code;
+      this.logger.error(
+        `Falha ao chamar a IA em ${AI_BASE_URL}/research: ${name} ${cause ?? ''} ${String(error)}`,
+      );
+      if (name === 'TimeoutError' || name === 'AbortError') {
+        throw new BadGatewayException(
+          `O serviço de IA não respondeu em ${AI_RESEARCH_TIMEOUT_MS / 60_000} minutos. Tente gerar de novo.`,
+        );
+      }
       throw new BadGatewayException(
-        'Não foi possível conectar ao serviço de IA',
+        'Não foi possível conectar ao serviço de IA. Confira se ele está rodando na porta 8000.',
       );
     }
 
