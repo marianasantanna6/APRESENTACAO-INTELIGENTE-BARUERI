@@ -1,11 +1,4 @@
-
-import {
-  BadRequestException,
-  ConflictException,
-  ForbiddenException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { normalizeText } from '../common/normalizer';
 import { CreateTeamsDto } from './dto/inputs-teams.dto';
@@ -19,6 +12,7 @@ export class TeamsService {
   async create(dto: CreateTeamsDto, actorId: string) {
     const actor = await this.prisma.users.findUnique({
       where: { id: BigInt(actorId) },
+      select: { head_manager: true },
     });
 
     if (!actor) {
@@ -61,6 +55,7 @@ export class TeamsService {
             mode: 'insensitive',
           },
         },
+        select: { name: true },
       });
 
     const existingTeam = existingTeams.find(
@@ -114,6 +109,9 @@ export class TeamsService {
         mode: 'insensitive',
       };
     }
+
+    where.status = true;
+    where.sectors = { is: { status: true } };
 
     if (!actor.head_manager) {
       const [sectorRoles, teamRoles] = await Promise.all([
@@ -170,7 +168,12 @@ export class TeamsService {
     const teams = await this.prisma.teams.findMany({
       where,
       orderBy: { id: 'asc' },
-      include: { sectors: true },
+      select: {
+        id: true,
+        name: true,
+        sector: true,
+        sectors: { select: { name: true } },
+      },
     });
 
     return teams.map((team) => ({
@@ -178,7 +181,6 @@ export class TeamsService {
       name: team.name,
       sectorId: team.sector.toString(),
       sectorName: team.sectors.name,
-      status: team.status,
     }));
   }
 

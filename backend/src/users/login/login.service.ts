@@ -12,7 +12,6 @@ export class LoginService {
   ) { }
 
   async login(login: string, password: string) {
-    // Corpo ausente ou campos que não são texto: responde como credencial inválida (antes, 500).
     if (
       typeof login !== 'string' ||
       typeof password !== 'string' ||
@@ -39,10 +38,20 @@ export class LoginService {
           { cpf: normalizedLoginCpf },
         ],
       },
-      include: {
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        cpf: true,
+        password: true,
+        photo: true,
+        status: true,
+        head_manager: true,
         users_sectors: {
-          include: {
-            sectors: true,
+          select: {
+            sector: true,
+            sector_manager: true,
+            sectors: { select: { id: true, name: true } },
           },
         },
       },
@@ -71,6 +80,7 @@ export class LoginService {
 
     const teamRoles = await this.prisma.users_teams.findMany({
       where: { user: user.id },
+      select: { team: true, team_manager: true, team_approver: true },
     });
     const assignedTeamIds = Array.from(
       new Set(teamRoles.map((role) => role.team)),
@@ -78,7 +88,12 @@ export class LoginService {
     const assignedTeams = assignedTeamIds.length
       ? await this.prisma.teams.findMany({
           where: { id: { in: assignedTeamIds } },
-          include: { sectors: true },
+          select: {
+            id: true,
+            name: true,
+            sector: true,
+            sectors: { select: { name: true } },
+          },
         })
       : [];
     const sectorsById = new Map<
@@ -92,7 +107,6 @@ export class LoginService {
         name: string;
         sectorId: string;
         sectorName: string;
-        // Papéis do usuário neste time (usados pelo frontend para liberar telas e ações).
         areaManager: boolean;
         approver: boolean;
       }
@@ -161,13 +175,7 @@ export class LoginService {
     const sectorManagerTeamIds = sectorManagerTeams.map((team) =>
       team.id.toString(),
     );
-    const teamApproverIds = Array.from(
-      new Set(
-        teamRoles.flatMap((role) =>
-          role.team_approver ? [role.team.toString()] : [],
-        ),
-      ),
-    );
+    const isApprover = teamRoles.some((role) => role.team_approver);
     const primaryTeam = teams[0] ?? null;
     const primarySector = primaryTeam
       ? sectorsById.get(primaryTeam.sectorId) ?? null
@@ -184,18 +192,14 @@ export class LoginService {
 
         'team-manager': teamManagerIds,
         'sector-manager': sectorManagerTeamIds,
-        'team-approver': teamApproverIds,
-
-        // Vínculos agrupados por setor e por time (cada time traz os papéis do usuário).
         sectors,
         teams,
 
-        // Resumo do vínculo principal, no formato que o frontend usa na sessão.
         teamName: primaryTeam?.name ?? null,
         sectorName: primarySector?.name ?? null,
         areaManager: teamManagerIds.length > 0,
         sectorManager: sectorManagerSectorIds.length > 0,
-        approver: teamApproverIds.length > 0,
+        approver: isApprover,
 
         head_manager: user.head_manager,
       },

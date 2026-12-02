@@ -1,12 +1,4 @@
-
-import {
-  Injectable,
-  ForbiddenException,
-  NotFoundException,
-  BadGatewayException,
-  InternalServerErrorException,
-  Logger,
-} from '@nestjs/common';
+import { Injectable, BadRequestException, ForbiddenException, NotFoundException, BadGatewayException, InternalServerErrorException, Logger } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { Agent } from 'undici';
 import { PrismaService } from '../prisma/prisma.service';
@@ -24,37 +16,21 @@ type StoredFile = { path: string; publicUrl: string };
 
 const AI_BASE_URL = 'http://localhost:8000';
 
-/**
- * Tempo máximo da geração pela IA (pesquisa + Gemini + PPTX + conversão em imagens).
- * Em 01/12/2026 uma geração levou ~240 s, o limite antigo; 6 minutos dá folga.
- */
 const AI_RESEARCH_TIMEOUT_MS = 360_000;
 
-/**
- * O fetch do Node desiste sozinho após 300 s sem resposta (headersTimeout do undici),
- * antes do limite acima, e o erro aparecia como "não foi possível conectar". Este agente
- * deixa o limite só no AbortSignal da chamada.
- */
 const AI_DISPATCHER = new Agent({
   headersTimeout: AI_RESEARCH_TIMEOUT_MS + 5_000,
   bodyTimeout: AI_RESEARCH_TIMEOUT_MS + 5_000,
 });
 
-/** Tentativas de envio de cada arquivo ao Supabase Storage (falhas de rede são passageiras). */
 const STORAGE_UPLOAD_ATTEMPTS = 3;
 
-/**
- * Bucket dos arquivos das apresentações (PPTX, JSON, imagens e PDF).
- * SUPABASE_BUCKET_NAME é o nome antigo da variável (renomeada no commit 011a8c6)
- * e continua aceito para .env antigos.
- */
 function slidesBucketName(): string | undefined {
   return (
     process.env.SUPABASE_SLIDES_BUCKET || process.env.SUPABASE_BUCKET_NAME
   );
 }
 
-/** Nomes das variáveis do Supabase que estão faltando no ambiente. */
 function missingSupabaseConfig(): string {
   const missing = [
     !process.env.SUPABASE_URL && 'SUPABASE_URL',
@@ -66,7 +42,6 @@ function missingSupabaseConfig(): string {
 const PPTX_CONTENT_TYPE =
   'application/vnd.openxmlformats-officedocument.presentationml.presentation';
 
-/** Pastas do bucket de apresentações (um arquivo/pasta por apresentação, com o mesmo id). */
 const STORAGE_FOLDERS = {
   pptx: 'pptx',
   json: 'json',
@@ -84,15 +59,17 @@ export class ProjectsService {
 
   private async requestAi(
     dto: CreateProjectsDto,
+    previousSlidesJson?: Record<string, unknown>,
   ): Promise<AiPresentationFiles> {
-    // Passo 1: POST /research → recebe JSON com download_url e presentation
     let researchRes: Response;
     try {
       researchRes = await fetch(`${AI_BASE_URL}/research`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(dto),
-        // Inclui a conversão do PPTX em imagens (LibreOffice) feita pelo serviço de IA.
+        body: JSON.stringify({
+          ...dto,
+          slides_json: previousSlidesJson,
+        }),
         signal: AbortSignal.timeout(AI_RESEARCH_TIMEOUT_MS),
         dispatcher: AI_DISPATCHER,
       } as RequestInit);
@@ -142,7 +119,6 @@ export class ProjectsService {
       );
     }
 
-    // Passo 2: GET /presentations/{id} → recebe o binário PPTX
     const pptxUrl = `${AI_BASE_URL}${researchData.download_url}`;
     let pptxRes: Response;
     try {
@@ -176,15 +152,12 @@ export class ProjectsService {
       );
     }
 
-    // Um arquivo PPTX é um pacote ZIP.
     if (buffer.length < 4 || buffer[0] !== 0x50 || buffer[1] !== 0x4b) {
       throw new BadGatewayException(
         'A resposta da IA não parece ser um arquivo PPTX válido',
       );
     }
 
-    // Passo 3 (opcional): imagens dos slides e PDF gerados a partir do mesmo PPTX.
-    // Se algo falhar, a apresentação segue sem pré-visualização em imagens.
     const slideImages = await this.fetchAiFiles(
       researchData.slide_images ?? [],
     );
@@ -200,7 +173,6 @@ export class ProjectsService {
     };
   }
 
-  /** Baixa arquivos do serviço de IA; devolve lista vazia se qualquer um falhar. */
   private async fetchAiFiles(paths: string[]): Promise<Buffer[]> {
     const files: Buffer[] = [];
     for (const path of paths) {
@@ -230,7 +202,7 @@ export class ProjectsService {
   private async validateCreateRequest(
     dto: CreateProjectsDto,
     userId: string,
-  ): Promise<void> {
+  ): Promise<string | null> {
     const authenticatedUserId = BigInt(userId);
     const responsibleUserId = BigInt(dto.user);
 
@@ -290,7 +262,7 @@ export class ProjectsService {
         );
       }
 
-      return;
+      return null;
     }
 
     const family = BigInt(dto.family);
@@ -332,9 +304,21 @@ export class ProjectsService {
         'Usuário aprovador não pode criar projetos neste time',
       );
     }
+
+    return lastProject.json_url || null;
   }
 
-  async downloadPptx(id: string, _userId: string): Promise<{ buffer: Buffer; filename: string }> {
+  async downloadPptx(id: string, userId: string): Promise<{ buffer: Buffer; filename: string }> {
+    if (!/^\d+$/.test(id)) {
+      throw new BadRequestException('ID de projeto inválido');
+    }
+
+    const visibleProjects = await this.find({ id }, userId, false);
+    if (visibleProjects.length === 0) {
+      // Não revela se um projeto fora do escopo do usuário existe.
+      throw new NotFoundException('Projeto não encontrado');
+    }
+
     const project = await this.prisma.projects.findUnique({
       where: { id: BigInt(id) },
       select: { pptx_url: true, name: true },
@@ -366,8 +350,6 @@ export class ProjectsService {
       .join('/');
 
     const encodedBucket = encodeURIComponent(bucketName);
-    // Quedas de conexão com o Storage são passageiras: tenta de novo antes de desistir.
-    // "x-upsert: true" evita conflito caso uma tentativa anterior tenha gravado o arquivo.
     let response: Response | null = null;
     for (let attempt = 1; attempt <= STORAGE_UPLOAD_ATTEMPTS; attempt++) {
       try {
@@ -417,10 +399,6 @@ export class ProjectsService {
     };
   }
 
-  /**
-   * Envia o PPTX e, quando existirem, as imagens dos slides e o PDF:
-   * pptx/{id}.pptx, webp/{id}/slide_NN.webp e pdf/{id}.pdf.
-   */
   private async uploadPresentationFiles(files: AiPresentationFiles): Promise<{
     id: string;
     pptx: StoredFile;
@@ -535,14 +513,20 @@ export class ProjectsService {
     return Buffer.from(await response.arrayBuffer());
   }
 
-  private async downloadSlidesJson(publicUrl: string): Promise<object> {
+  private async downloadSlidesJson(
+    publicUrl: string,
+  ): Promise<Record<string, unknown>> {
     const buffer = await this.downloadFromSlidesBucket(publicUrl, 'JSON');
     try {
       const parsed: unknown = JSON.parse(buffer.toString('utf8'));
-      if (typeof parsed !== 'object' || parsed === null) {
+      if (
+        typeof parsed !== 'object' ||
+        parsed === null ||
+        Array.isArray(parsed)
+      ) {
         throw new Error('Invalid JSON shape');
       }
-      return parsed;
+      return parsed as Record<string, unknown>;
     } catch {
       throw new BadGatewayException('O JSON de slides armazenado no Supabase é inválido');
     }
@@ -612,14 +596,14 @@ export class ProjectsService {
     dto: CreateProjectsDto,
     userId: string,
   ) {
-    // Valida antes de chamar serviços externos.
-    await this.validateCreateRequest(dto, userId);
+    const previousJsonUrl = await this.validateCreateRequest(dto, userId);
 
-    // Temporariamente, ia_prompt não é enviado à IA.
-    // O campo será enviado quando a API Python estiver atualizada.
-    const aiFiles = await this.requestAi(dto);
+    const previousSlidesJson = previousJsonUrl
+      ? await this.downloadSlidesJson(previousJsonUrl)
+      : undefined;
 
-    // Envia os arquivos para o bucket público.
+    const aiFiles = await this.requestAi(dto, previousSlidesJson);
+
     const stored = await this.uploadPresentationFiles(aiFiles);
     const storedSlides = stored.pptx;
     const slidesJson = {
@@ -634,12 +618,17 @@ export class ProjectsService {
     ];
 
     try {
-      const storedJson = await this.uploadToSupabase(
-        Buffer.from(JSON.stringify(slidesJson, null, 2), 'utf-8'),
-        `${STORAGE_FOLDERS.json}/${stored.id}.json`,
-        'application/json; charset=utf-8',
-      );
-      uploadedFiles.push(storedJson);
+      const storedJson =
+        dto.family === 0
+          ? null
+          : await this.uploadToSupabase(
+              Buffer.from(JSON.stringify(slidesJson, null, 2), 'utf-8'),
+              `${STORAGE_FOLDERS.json}/${stored.id}.json`,
+              'application/json; charset=utf-8',
+            );
+      if (storedJson) uploadedFiles.push(storedJson);
+      const jsonUrl = storedJson?.publicUrl ?? '';
+
       return await this.prisma.$transaction(async (tx) => {
         const authenticatedUserId = BigInt(userId);
         const responsibleUserId = BigInt(dto.user);
@@ -720,7 +709,7 @@ export class ProjectsService {
               version,
               family: 0n,
               pptx_url: storedSlides.publicUrl,
-              json_url: storedJson.publicUrl,
+              json_url: jsonUrl,
               pdf_url: stored.pdf?.publicUrl ?? '',
               webp_url: stored.images[0]?.publicUrl ?? '',
               short_description: dto.short_description,
@@ -771,7 +760,6 @@ export class ProjectsService {
             },
           });
 
-          // O próprio ID do projeto identifica sua família.
           family = project.id;
 
           const updatedProject =
@@ -789,14 +777,7 @@ export class ProjectsService {
             },
           });
 
-          return {
-            id: updatedProject.id.toString(),
-            pptx_url: updatedProject.pptx_url,
-            json_url: updatedProject.json_url,
-            pdf_url: updatedProject.pdf_url,
-            webp_url: updatedProject.webp_url,
-            slides_url: updatedProject.pptx_url,
-          };
+          return { id: updatedProject.id.toString() };
         }
 
         // NOVA VERSÃO
@@ -852,7 +833,7 @@ export class ProjectsService {
             version,
             family,
             pptx_url: storedSlides.publicUrl,
-            json_url: storedJson.publicUrl,
+            json_url: jsonUrl,
             pdf_url: stored.pdf?.publicUrl ?? '',
             webp_url: stored.images[0]?.publicUrl ?? '',
             short_description: dto.short_description,
@@ -912,18 +893,9 @@ export class ProjectsService {
           },
         });
 
-        return {
-          id: newProject.id.toString(),
-          pptx_url: newProject.pptx_url,
-          json_url: newProject.json_url,
-          pdf_url: newProject.pdf_url,
-          webp_url: newProject.webp_url,
-          slides_url: newProject.pptx_url,
-        };
+        return { id: newProject.id.toString() };
       });
     } catch (error) {
-      // A persistência falhou depois do upload:
-      // tenta remover o arquivo do Storage.
       await Promise.all(
         uploadedFiles.map((file) =>
           this.deletePptxFromSupabase(file.path).catch(() => undefined),
@@ -1281,6 +1253,14 @@ export class ProjectsService {
 
     const awards = await this.prisma.awards.findMany({
       where: { project_award: { in: projectIds } },
+      select: {
+        id: true,
+        name: true,
+        institution: true,
+        year: true,
+        description: true,
+        link: true,
+      },
     });
 
     return awards
@@ -1296,8 +1276,6 @@ export class ProjectsService {
       })
       .map((award) => ({
         id: award.id.toString(),
-        // A FK aceita nulo (ON DELETE SET NULL); a busca acima só traz prêmios com projeto.
-        project_award: award.project_award?.toString() ?? null,
         institution: award.institution,
         year: award.year,
         description: award.description,
@@ -1325,6 +1303,7 @@ export class ProjectsService {
       mine?: string;
     },
     userId: string,
+    includeSlidesJson = true,
   ) {
     const authenticatedUserId = BigInt(userId);
 
@@ -1465,8 +1444,6 @@ export class ProjectsService {
               })
             : [];
 
-        // Inclui os times em que a pessoa aprova: quem é gestor e aprovador ao mesmo
-        // tempo não via os rascunhos da própria fila de aprovação.
         const allowedTeamIds = Array.from(
           new Set([
             ...managedTeamIds,
@@ -1475,8 +1452,6 @@ export class ProjectsService {
           ]),
         );
 
-        // Gestores veem os times que gerenciam e também os próprios projetos de outros
-        // times (antes o autor não achava a própria apresentação ao abri-la pelo id).
         where.AND = [
           ...(where.AND ?? []),
           {
@@ -1487,13 +1462,9 @@ export class ProjectsService {
           },
         ];
       } else if (isApprover) {
-        // Approver vê projetos dos times onde é aprovador quando:
-        // - filtrando rascunhos (status=1) para a fila de aprovação, ou
-        // - buscando por ID específico (para abrir a apresentação completa)
         const isFilteringDrafts = filters.status === '1';
         const isFetchingById = !!filters.id;
         if (isFilteringDrafts && !isFetchingById) {
-          // Fila de aprovação: só os times em que a pessoa aprova.
           where.AND = [
             ...(where.AND ?? []),
             {
@@ -1503,7 +1474,6 @@ export class ProjectsService {
             },
           ];
         } else if (isFetchingById) {
-          // Abrir pelo id: projetos dos times que aprova ou os que a própria pessoa criou.
           where.AND = [
             ...(where.AND ?? []),
             {
@@ -1534,9 +1504,46 @@ export class ProjectsService {
     let projects = await this.prisma.projects.findMany({
       where,
       orderBy: { version: 'asc' },
-      include: {
-        awards: true,
-        indicators: true,
+      select: {
+        id: true,
+        name: true,
+        user: true,
+        team: true,
+        version: true,
+        family: true,
+        pptx_url: true,
+        json_url: true,
+        short_description: true,
+        full_description: true,
+        source: true,
+        main_department: true,
+        related_departments: true,
+        areas: true,
+        ods: true,
+        theme: true,
+        audience: true,
+        technologies: true,
+        implementation_date: true,
+        last_update: true,
+        keywords: true,
+        status: true,
+        awards: {
+          select: {
+            institution: true,
+            year: true,
+            description: true,
+            link: true,
+          },
+        },
+        indicators: {
+          select: {
+            label: true,
+            value: true,
+            measure: true,
+            source: true,
+            year: true,
+          },
+        },
       },
     });
 
@@ -1574,7 +1581,7 @@ export class ProjectsService {
     return Promise.all(
       projects.map(async (project) => {
         const slidesJson =
-          filters.id !== undefined && project.json_url
+          includeSlidesJson && filters.id !== undefined && project.json_url
             ? await this.downloadSlidesJson(project.json_url)
             : null;
 
@@ -1585,10 +1592,6 @@ export class ProjectsService {
           team: project.team.toString(),
           version: project.version.toString(),
           family: project.family.toString(),
-          pptx_url: project.pptx_url,
-          json_url: project.json_url,
-          pdf_url: project.pdf_url,
-          webp_url: project.webp_url,
           slides_url: project.pptx_url,
           slides_json: slidesJson,
           short_description: project.short_description,

@@ -1,10 +1,4 @@
-import {
-  BadRequestException,
-  ConflictException,
-  ForbiddenException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { normalizeText } from '../common/normalizer';
 import { CreateSectorsDto } from './dto/inputs-sectors.dto';
@@ -18,6 +12,7 @@ export class SectorsService {
   async create(dto: CreateSectorsDto, actorId: string) {
     const actor = await this.prisma.users.findUnique({
       where: { id: BigInt(actorId) },
+      select: { head_manager: true },
     });
 
     if (!actor) {
@@ -42,6 +37,7 @@ export class SectorsService {
             mode: 'insensitive',
           },
         },
+        select: { name: true },
       });
 
     const existingSector = existingSectors.find(
@@ -97,6 +93,8 @@ export class SectorsService {
       };
     }
 
+    where.status = true;
+
     if (!actor.head_manager) {
       const [sectorAssignments, teamAssignments] = await Promise.all([
         this.prisma.users_sectors.findMany({
@@ -109,7 +107,6 @@ export class SectorsService {
         }),
       ]);
 
-      // Setores nos quais o usuário é sector-manager.
       const managedSectorIds = [
         ...new Set(
           sectorAssignments
@@ -118,15 +115,12 @@ export class SectorsService {
         ),
       ];
 
-      // Times aos quais o usuário está diretamente vinculado.
       const assignedTeamIds = [
         ...new Set(
           teamAssignments.map((role) => role.team),
         ),
       ];
 
-      // Descobre os setores dos times vinculados,
-      // inclusive quando pertencem a outros setores administrados.
       const assignedTeams =
         assignedTeamIds.length > 0
           ? await this.prisma.teams.findMany({
@@ -145,8 +139,6 @@ export class SectorsService {
         (team) => team.sector,
       );
 
-      // Combina os setores administrados com os setores
-      // dos times aos quais o usuário está vinculado.
       const allowedSectorIds = [
         ...new Set([
           ...sectorAssignments.map((role) => role.sector),
@@ -173,6 +165,7 @@ export class SectorsService {
       await this.prisma.sectors.findMany({
         where,
         orderBy: { id: 'asc' },
+        select: { id: true, name: true },
       });
 
     return sectors.map((sector) => ({

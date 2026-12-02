@@ -1,4 +1,3 @@
-
 import { Injectable, BadRequestException, ConflictException, ForbiddenException, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -14,7 +13,6 @@ type UpdateManagementInput = {
   email?: string;
   photo?: string | null;
   head_manager?: boolean;
-  /** Nova senha; só pode ser alterada pelo próprio usuário (valida current_password). */
   new_password?: string;
 };
 
@@ -189,10 +187,12 @@ export class ManagementService {
       updateData.password = await bcrypt.hash(data.new_password, 10);
     }
 
+    let updatedUser: { photo: string | null };
     try {
-      await this.prisma.users.update({
+      updatedUser = await this.prisma.users.update({
         where: { id: userId },
         data: updateData,
+        select: { photo: true },
       });
     } catch (error) {
       if (uploadedPhoto) {
@@ -202,7 +202,7 @@ export class ManagementService {
       throw error;
     }
 
-    return { ok: true };
+    return { photo: updatedUser.photo };
   }
 
   async remove(id: string, adminEmail: string, adminPassword: string) {

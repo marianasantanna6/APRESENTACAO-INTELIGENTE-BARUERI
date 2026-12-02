@@ -1,8 +1,4 @@
-import {
-  BadGatewayException,
-  BadRequestException,
-  InternalServerErrorException,
-} from '@nestjs/common';
+import { BadGatewayException, BadRequestException, InternalServerErrorException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 
 const MAX_PROFILE_PICTURE_BYTES = 5 * 1024 * 1024;

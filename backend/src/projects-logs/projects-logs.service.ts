@@ -68,7 +68,6 @@ export class ProjectsLogsService {
       };
     }
 
-    // mine_projects=true: retorna logs de projetos cujo criador é o usuário autenticado
     if (mineProjects) {
       where.projects = {
         is: {
@@ -78,7 +77,6 @@ export class ProjectsLogsService {
       return this.getLogs(where);
     }
 
-    // Head manager pode consultar todos os logs.
     if (currentUser.head_manager) {
       return this.getLogs(where);
     }
@@ -109,7 +107,6 @@ export class ProjectsLogsService {
       managedSectorIds.size > 0 ||
       managedTeamIds.size > 0;
 
-    // Usuário comum: somente os próprios logs.
     if (!isManager) {
       if (userFilter !== undefined && userFilter !== actor) {
         return [];
@@ -137,8 +134,6 @@ export class ProjectsLogsService {
 
     const authorizedTeamIds = [...managedTeamIds].map(BigInt);
 
-    // Gestores consultam o histórico dos times autorizados e também o dos próprios
-    // projetos e das próprias ações em outros times (antes isso sumia para eles).
     where.AND = [
       ...(where.AND ?? []),
       {

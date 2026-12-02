@@ -1,10 +1,4 @@
-import {
-  BadRequestException,
-  ConflictException,
-  ForbiddenException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateUsersRoleDto } from './dto/inputs-create-users-role.dto';
 import { UpdateUsersRoleDto } from './dto/inputs-update-users-role.dto';
@@ -427,7 +421,12 @@ export class UsersRoleService {
       }
     }
 
-    const result: Array<Record<string, string | boolean | null>> = [];
+    const result: Array<{
+      id: string;
+      user: string;
+      sector: string;
+      team: string | null;
+    }> = [];
     const isSectorOnlyFilter = filters.team === 'null';
     const isTeamSpecificFilter =
       filters.team !== undefined && filters.team !== 'null';
@@ -460,17 +459,14 @@ export class UsersRoleService {
       const sectorAssignments = await this.prisma.users_sectors.findMany({
         where: sectorWhere,
         orderBy: { id: 'asc' },
+        select: { id: true, user: true, sector: true },
       });
       result.push(
         ...sectorAssignments.map((assignment) => ({
           id: `sector-${assignment.id}`,
-          type: 'sector',
           user: assignment.user.toString(),
           sector: assignment.sector.toString(),
           team: null,
-          sector_manager: assignment.sector_manager,
-          team_manager: false,
-          team_approver: false,
         })),
       );
     }
@@ -501,6 +497,7 @@ export class UsersRoleService {
       const teamAssignments = await this.prisma.users_teams.findMany({
         where: teamWhere,
         orderBy: { id: 'asc' },
+        select: { id: true, user: true, team: true },
       });
       const teamIds = Array.from(
         new Set(teamAssignments.map((assignment) => assignment.team)),
@@ -527,13 +524,9 @@ export class UsersRoleService {
           }
           return [{
             id: `team-${assignment.id}`,
-            type: 'team',
             user: assignment.user.toString(),
             sector: sector.toString(),
             team: assignment.team.toString(),
-            sector_manager: false,
-            team_manager: assignment.team_manager,
-            team_approver: assignment.team_approver,
           }];
         }),
       );

@@ -10,10 +10,10 @@ import { ManagementModule } from './users/management/management.module';
 import { RegisterModule } from './users/register/register.module';
 import { PasswordResetModule } from './users/password-reset/password-reset.module';
 import { UsersRoleModule } from './users-role/users-role.module';
-import { AuthenticationModule } from './users/authentication/authentication.module';
 
 @Module({
-  imports: [ ConfigModule.forRoot({ isGlobal: true }),
+  imports: [
+    ConfigModule.forRoot({ isGlobal: true }),
     PrismaModule,
     ProjectsModule,
     ProjectsLogsModule,
@@ -24,7 +24,6 @@ import { AuthenticationModule } from './users/authentication/authentication.modu
     RegisterModule,
     PasswordResetModule,
     UsersRoleModule,
-    AuthenticationModule
-  ]
+  ],
 })
-export class AppModule { }
+export class AppModule {}
