@@ -47,6 +47,7 @@ Regras visuais resumidas do guia carregado pelo sistema:
 - Respeite todos os limites numéricos das regras visuais incluídas no contrato abaixo.
 - Cada slide deve obedecer às restrições específicas do seu layout; não transfira limites de um layout para outro.
 - Use somente os tipos de layout listados no contrato. Descreva uma imagem desejada; não invente nome de arquivo, URL ou asset.
+- Gráficos: o sistema desenha um gráfico de barras quando um slide "conteudo_com_metrica" ou "dados_municipio" tem de 2 a {kpis_max} KPIs numéricos com exatamente a mesma unidade. Quando os indicadores trouxerem o mesmo dado em anos diferentes (uma série histórica) ou itens comparáveis na mesma unidade, reúna-os em um único slide, em ordem cronológica, com o ano no rótulo do KPI (ex.: "Pontos em 2018"), para formar um gráfico de evolução. No campo "valor" escreva só o número, no formato brasileiro (ex.: 3.121 ou 78,5), e repita a unidade igual em todos. Nunca misture unidades no mesmo slide para forçar um gráfico; números de unidades diferentes ficam como destaques separados.
 - Planeje de 6 a 9 slides no JSON quando as fontes oferecerem conteúdo suficiente. O sistema acrescenta a página de referências (dividida em mais páginas apenas quando houver muitas fontes). Uma apresentação menor é preferível a conteúdo repetido ou não comprovado.
 
 Se houver erro de validação acima, corrija a resposta anterior atendendo a esse erro. Preserve os fatos e use somente as fontes fornecidas. Devolva novamente o objeto JSON completo, sem explicações.
@@ -136,5 +137,6 @@ def build_prompt_template() -> PromptTemplate:
         ],
     }
     return PromptTemplate.from_template(ACADEMIC_PROMPT_TEMPLATE).partial(
-        contrato_json=json.dumps(contract, ensure_ascii=False, indent=2)
+        contrato_json=json.dumps(contract, ensure_ascii=False, indent=2),
+        kpis_max=str(limits["kpis_max_por_slide"]),
     )
