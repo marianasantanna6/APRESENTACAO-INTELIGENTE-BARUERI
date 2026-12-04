@@ -45,6 +45,17 @@ import type { ProjectCategory } from "../../types/project";
 import { authFetch } from "../../lib/apiClient";
 import { ROUTE_PATHS } from "../../router/paths";
 import { toDateInputValue } from "../../lib/dateOnly";
+import {
+  clearCreateDraft,
+  dismissPresetDraft,
+  fetchAssignedPresetDraft,
+  fetchPresetDraft,
+  isEmptyCreateDraft,
+  loadCreateDraft,
+  resetPresetDraft,
+  saveCreateDraft,
+  type CreateDraft,
+} from "../../lib/createDraft";
 
 // ─── Dados estáticos ─────────────────────────────────────────────────────────
 
@@ -208,6 +219,99 @@ function CreatePresentationPage() {
       });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // ── Rascunho do formulário (só em projeto novo; nova versão já vem do banco) ──
+  const isEditingFamily = !!searchParams.get("editFamily");
+  const draftUserId = user?.id ?? "";
+  const [draftReady, setDraftReady] = useState(false);
+  const [restoredDraft, setRestoredDraft] = useState(false);
+
+  useEffect(() => {
+    if (isEditingFamily || !draftUserId || draftReady) return;
+    let cancelled = false;
+
+    function applyDraft(saved: CreateDraft) {
+      setSearch(saved.search);
+      setEventName(saved.eventName);
+      setEventType(saved.eventType);
+      setAudience(saved.audience);
+      if (saved.teamId && userTeams.some((t) => t.id === saved.teamId)) setSelectedTeamId(saved.teamId);
+      ed.patch(saved.project);
+      setRestoredDraft(true);
+    }
+
+    async function restore() {
+      // 1. "?rascunho=nome" importa um rascunho pronto de /rascunhos/nome.json (mesmo servidor).
+      const preset = searchParams.get("rascunho");
+      if (preset) {
+        const imported = await fetchPresetDraft(preset);
+        if (cancelled) return;
+        if (imported) {
+          resetPresetDraft(draftUserId);
+          saveCreateDraft(draftUserId, imported);
+          applyDraft(imported);
+          navigate(ROUTE_PATHS.createPresentation, { replace: true });
+          setDraftReady(true);
+          return;
+        }
+      }
+      // 2. O que o usuário deixou digitado neste navegador.
+      const saved = loadCreateDraft(draftUserId);
+      if (saved) {
+        applyDraft(saved);
+        setDraftReady(true);
+        return;
+      }
+      // 3. O rascunho pronto associado ao usuário (public/rascunhos/usuarios.json).
+      const assigned = await fetchAssignedPresetDraft(draftUserId);
+      if (cancelled) return;
+      if (assigned) applyDraft(assigned);
+      setDraftReady(true);
+    }
+
+    void restore();
+    return () => { cancelled = true; };
+  }, [draftUserId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (isEditingFamily || !draftUserId || !draftReady) return;
+    const d = ed.draft;
+    const snapshot: CreateDraft = {
+      version: 1,
+      search,
+      eventName,
+      eventType,
+      audience,
+      teamId: selectedTeamId,
+      project: {
+        name: d.name,
+        shortDescription: d.shortDescription,
+        fullDescription: d.fullDescription,
+        implementationDate: d.implementationDate,
+        categories: d.categories,
+        governmentArea: d.governmentArea,
+        mainDepartment: d.mainDepartment,
+        relatedDepartments: d.relatedDepartments,
+        technologies: d.technologies,
+        keywords: d.keywords,
+        indicators: d.indicators,
+        ods: d.ods,
+        officialLinks: d.officialLinks,
+        awards: d.awards,
+      },
+    };
+    const timer = setTimeout(() => {
+      if (isEmptyCreateDraft(snapshot)) clearCreateDraft(draftUserId);
+      else saveCreateDraft(draftUserId, snapshot);
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [draftReady, search, eventName, eventType, audience, selectedTeamId, ed.draft]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function handleDiscardDraft() {
+    clearCreateDraft(draftUserId);
+    dismissPresetDraft(draftUserId);
+    window.location.reload();
+  }
+
   // ── Salvando ──
   const [isSaving, setIsSaving]   = useState(false);
   const [saveError, setSaveError] = useState("");
@@ -341,6 +445,11 @@ function CreatePresentationPage() {
       }
 
       const project = await res.json() as { id: string; slides_url?: string };
+      if (!isEditingFamily) {
+        // O próximo "Criar" começa de novo: o rascunho pronto do usuário (se houver) volta a valer.
+        clearCreateDraft(draftUserId);
+        resetPresetDraft(draftUserId);
+      }
 
       // Navega diretamente para a página de apresentação gerada
       navigate(`${ROUTE_PATHS.generatedPresentation}?pid=${encodeURIComponent(project.id)}`);
@@ -410,6 +519,22 @@ function CreatePresentationPage() {
               </div>
             )}
 
+
+            {/* Rascunho restaurado */}
+            {restoredDraft && !editBanner && (
+              <div className="mt-6 flex w-full flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#bbf7d0] bg-[#f0fdf4] px-5 py-3">
+                <p className="text-[0.86rem] text-[#166534]">
+                  Continuando o <strong className="font-bold">rascunho salvo</strong>. Revise os campos e clique em Gerar Apresentação.
+                </p>
+                <button
+                  type="button"
+                  onClick={handleDiscardDraft}
+                  className="shrink-0 rounded-full border border-[#86efac] px-3 py-1 text-[0.8rem] font-semibold text-[#166534] transition hover:bg-[#dcfce7]"
+                >
+                  Limpar formulário
+                </button>
+              </div>
+            )}
 
             {/* ── TOP: Search bar + categoria pills + CTA ── */}
             <div className="mt-8 w-full space-y-4">

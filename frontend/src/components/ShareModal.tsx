@@ -11,6 +11,7 @@ import {
 } from "react-icons/fi";
 import { QRCodeCanvas } from "qrcode.react";
 import { authFetch } from "../lib/apiClient";
+import { getPublicOrigin } from "../lib/publicSiteUrl";
 import { ROUTE_PATHS } from "../router/paths";
 
 type ShareState = {
@@ -18,8 +19,8 @@ type ShareState = {
   can_manage: boolean;
 };
 
-function publicUrl(token: string) {
-  return `${window.location.origin}${ROUTE_PATHS.publicPresentation.replace(":token", token)}`;
+function publicUrl(origin: string, token: string) {
+  return `${origin}${ROUTE_PATHS.publicPresentation.replace(":token", token)}`;
 }
 
 async function readError(res: Response, fallback: string) {
@@ -48,6 +49,15 @@ export function ShareModal({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [origin, setOrigin] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void getPublicOrigin().then((value) => !cancelled && setOrigin(value));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -108,7 +118,7 @@ export function ShareModal({
     a.click();
   }
 
-  const url = state?.share ? publicUrl(state.share.token) : null;
+  const url = state?.share && origin ? publicUrl(origin, state.share.token) : null;
 
   return (
     <div
@@ -148,13 +158,13 @@ export function ShareModal({
           </p>
         </div>
 
-        {!state && !error && (
+        {(!state || !origin) && !error && (
           <div className="flex justify-center py-8">
             <FiLoader className="h-6 w-6 animate-spin text-[#1675b8]" />
           </div>
         )}
 
-        {state && !url && (
+        {state && origin && !state.share && (
           <button
             type="button"
             onClick={() => call("POST")}

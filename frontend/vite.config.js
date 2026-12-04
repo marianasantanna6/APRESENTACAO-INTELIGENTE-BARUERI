@@ -5,6 +5,8 @@ import tailwindcss from "@tailwindcss/vite";
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
+    // Demonstração: aceita acessos pelo túnel da Cloudflare (scripts/demo/iniciar-tunel.ps1).
+    allowedHosts: [".trycloudflare.com"],
     proxy: {
       "/api/ia": {
         target: "http://localhost:8000",

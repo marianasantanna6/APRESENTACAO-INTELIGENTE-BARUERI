@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Endereço do túnel da demonstração (escrito por scripts/demo/iniciar-tunel.ps1)
+public/endereco-publico.json

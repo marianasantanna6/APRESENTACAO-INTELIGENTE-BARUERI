@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "search": "Apresentação institucional da transformação digital de Barueri, organizada em quatro pilares (conectividade, business intelligence, big data e serviços integrados), para gestores públicos no Fórum Cidades Inteligentes de Ribeirão Pires 2026",
+  "eventName": "Fórum Cidades Inteligentes – Ribeirão Pires 2026",
+  "eventType": "congresso",
+  "audience": "Prefeitos, secretários e gestores municipais, especialistas em cidades inteligentes e parceiros de tecnologia",
+  "teamId": "1",
+  "project": {
+    "name": "Barueri Cidade Inteligente e Sustentável: Transformação Digital em 4 Pilares",
+    "shortDescription": "Programa da Secretaria de Inovação e Tecnologia de Barueri que reúne mais de 380 soluções digitais em quatro pilares: conectividade, business intelligence, big data e serviços integrados.",
+    "fullDescription": "Barueri, na região oeste da Grande São Paulo, organiza sua transformação digital em quatro pilares, coordenados pela Secretaria de Inovação e Tecnologia e reunidos no \"Ecossistema Barueri 360º\". O município soma mais de 380 soluções digitais e alinha o projeto aos 17 Objetivos de Desenvolvimento Sustentável da ONU.\n\nPilar 1 – Conectividade: uma rede própria de mais de 600 km de fibra óptica interliga toda a cidade e é a base dos serviços ao cidadão. Sobre ela funcionam o Wi-Fi gratuito, com mais de 180 pontos, a Internet Social, que leva internet por fibra a mais de 5 mil famílias em situação de vulnerabilidade, e a telefonia VoIP, que modernizou o sistema de telefonia e internet da Prefeitura.\n\nPilar 2 – Business Intelligence: o BI Saúde monitora em tempo real o fluxo das unidades de pronto atendimento, com tempos de recepção, triagem e consulta e alertas por cor. O Prontuário IA integra inteligência artificial ao prontuário do paciente para analisar o histórico completo e apoiar a decisão médica, com estimativa de redução de até 30% em erros médicos. O Barueri Sem Papel, iniciado em 2017, digitalizou processos, atos e documentos: digitalização do acervo em 2018, licitação do software de gestão eletrônica de documentos em 2019 e implantação do Solar BPM em 2020. Até março de 2023, o projeto somava mais de 795 mil processos digitais, 83 toneladas de papel e 2 mil árvores poupadas, 177 milhões de litros de água, R$ 23,9 milhões em recursos públicos e 265 mil horas de trabalho de servidores economizadas. O Geopixel é a plataforma de geointeligência que integra planejamento urbano, meio ambiente, finanças e obras, com acompanhamento das obras públicas em tempo real.\n\nPilar 3 – Big Data: o Cadastro Cidadão é o cadastro único do cidadão, com digitalização de documentos, foto e impressão digital, e já reúne mais de 500 mil pessoas. A Central Integrada de Monitoramento (CIM) opera mais de 500 câmeras, com reconhecimento facial, leitura de placas (OCR), câmeras ao vivo, semáforos inteligentes e Muralha Digital.\n\nPilar 4 – Serviços Integrados: a Plataforma EAD Inovação Barueri já formou mais de 10 mil alunos e oferece cursos no Metaverso Barueri, que tem 5 ambientes, 18 departamentos, 4 cursos e mais de 900 alunos. O ecossistema inclui aplicativos como App Barueri, App Saúde Digital, App Esporte Amador, App OuvBarueri e App Servidor Público, além de hubs de inovação: Smartlab de robótica e holograma, laboratório de impressão 3D, TV Inovação e podcast.\n\nO conjunto de iniciativas recebeu prêmios nacionais e internacionais, entre eles o Prêmio InovaCidade (2019, 2022, 2023 e 2026), o Prêmio A3P 2022 do Ministério do Meio Ambiente pelo Barueri Sem Papel e o reconhecimento do Global Forum on Human Settlements (Dubai, 2023).",
+    "implementationDate": "",
+    "categories": ["Cidades Inteligentes", "Transformação Digital", "Governo Digital", "Inovação"],
+    "governmentArea": "Tecnologia e Inovação",
+    "mainDepartment": "Secretaria de Inovação",
+    "relatedDepartments": [],
+    "technologies": ["Fibra óptica própria", "Wi-Fi público", "Telefonia VoIP", "Business Intelligence", "Inteligência artificial", "Gestão eletrônica de documentos (Solar BPM)", "Geointeligência (Geopixel)", "Reconhecimento facial", "Leitura de placas (OCR)", "Semáforos inteligentes", "Metaverso", "Plataforma EAD", "Data Center"],
+    "keywords": ["cidade inteligente", "transformação digital", "conectividade", "business intelligence", "big data", "serviços integrados", "inclusão digital", "governo digital", "sustentabilidade", "metaverso"],
+    "indicators": [
+      { "id": "ind-banca-1", "label": "Processos digitais no Barueri Sem Papel", "value": "211000", "unit": "processos", "source": "Análise preditiva do Barueri Sem Papel (base 2022)", "year": "2022" },
+      { "id": "ind-banca-2", "label": "Processos digitais no Barueri Sem Papel", "value": "795000", "unit": "processos", "source": "BI do projeto Barueri Sem Papel (dados coletados em 21/03/2023)", "year": "2023" },
+      { "id": "ind-banca-3", "label": "Horas de trabalho de servidores economizadas", "value": "70000", "unit": "horas", "source": "Análise preditiva do Barueri Sem Papel (base 2022)", "year": "2022" },
+      { "id": "ind-banca-4", "label": "Horas de trabalho de servidores economizadas", "value": "265000", "unit": "horas", "source": "BI do projeto Barueri Sem Papel (dados coletados em 21/03/2023)", "year": "2023" },
+      { "id": "ind-banca-5", "label": "Papel economizado", "value": "19", "unit": "toneladas", "source": "Análise preditiva do Barueri Sem Papel (base 2022)", "year": "2022" },
+      { "id": "ind-banca-6", "label": "Papel economizado", "value": "83", "unit": "toneladas", "source": "BI do projeto Barueri Sem Papel (dados coletados em 21/03/2023)", "year": "2023" },
+      { "id": "ind-banca-7", "label": "Água economizada na produção de papel", "value": "177", "unit": "milhões de litros", "source": "BI do projeto Barueri Sem Papel (dados coletados em 21/03/2023)", "year": "2023" },
+      { "id": "ind-banca-8", "label": "Recursos públicos economizados", "value": "23,9", "unit": "milhões de reais", "source": "BI do projeto Barueri Sem Papel (dados coletados em 21/03/2023)", "year": "2023" },
+      { "id": "ind-banca-9", "label": "Fibra óptica própria", "value": "600", "unit": "km", "source": "Apresentação Fórum Cidades Inteligentes Ribeirão Pires 2026 – Secretaria de Inovação e Tecnologia de Barueri", "year": "2026" },
+      { "id": "ind-banca-10", "label": "Pontos de Wi-Fi gratuito", "value": "180", "unit": "pontos", "source": "Apresentação Fórum Cidades Inteligentes Ribeirão Pires 2026 – Secretaria de Inovação e Tecnologia de Barueri", "year": "2026" },
+      { "id": "ind-banca-11", "label": "Famílias com Internet Social", "value": "5000", "unit": "famílias", "source": "Apresentação Fórum Cidades Inteligentes Ribeirão Pires 2026 – Secretaria de Inovação e Tecnologia de Barueri", "year": "2026" },
+      { "id": "ind-banca-12", "label": "Cidadãos no Cadastro Cidadão", "value": "500000", "unit": "cidadãos", "source": "Apresentação Fórum Cidades Inteligentes Ribeirão Pires 2026 – Secretaria de Inovação e Tecnologia de Barueri", "year": "2026" },
+      { "id": "ind-banca-13", "label": "Câmeras na Central Integrada de Monitoramento", "value": "500", "unit": "câmeras", "source": "Apresentação Fórum Cidades Inteligentes Ribeirão Pires 2026 – Secretaria de Inovação e Tecnologia de Barueri", "year": "2026" },
+      { "id": "ind-banca-14", "label": "Alunos na Plataforma EAD", "value": "10000", "unit": "alunos", "source": "Apresentação Fórum Cidades Inteligentes Ribeirão Pires 2026 – Secretaria de Inovação e Tecnologia de Barueri", "year": "2026" },
+      { "id": "ind-banca-15", "label": "Soluções digitais do ecossistema", "value": "380", "unit": "soluções", "source": "Apresentação Fórum Cidades Inteligentes Ribeirão Pires 2026 – Secretaria de Inovação e Tecnologia de Barueri", "year": "2026" },
+      { "id": "ind-banca-16", "label": "Redução estimada de erros médicos com o Prontuário IA", "value": "30", "unit": "%", "source": "Apresentação Fórum Cidades Inteligentes Ribeirão Pires 2026 – Secretaria de Inovação e Tecnologia de Barueri", "year": "2026" }
+    ],
+    "ods": [3, 4, 9, 10, 11, 12, 16, 17],
+    "officialLinks": [
+      { "id": "link-banca-1", "label": "Relatório Local Voluntário dos ODS – Barueri 2022 (ONU)", "url": "https://sdgs.un.org/sites/default/files/vlrs/2022-11/barueri-vlr_2022.pdf", "type": "report" },
+      { "id": "link-banca-2", "label": "Relatório de Barueri – ONU-Habitat 2022", "url": "https://unhabitat.org/sites/default/files/2022/12/barueri_2022_pt.pdf", "type": "report" },
+      { "id": "link-banca-3", "label": "Livro Barueri Sem Papel – Biênio Digital (Softplan)", "url": "https://www.gestaopublica.softplan.com.br/wp-content/uploads/2023/07/Barueri-Sem-Papel-Livro-Bienio-Digital.pdf", "type": "document" },
+      { "id": "link-banca-4", "label": "Portal do CIT – Centro de Inovação e Tecnologia", "url": "https://portal.barueri.sp.gov.br/cit/", "type": "portal" },
+      { "id": "link-banca-5", "label": "Plataforma EAD Inovação Barueri", "url": "https://ead.barueri.sp.gov.br", "type": "portal" },
+      { "id": "link-banca-6", "label": "Internet Social gratuita avança em Barueri", "url": "https://portal.barueri.sp.gov.br/Noticia/23082023-internet-social-gratuita-avanca-em-barueri", "type": "portal" },
+      { "id": "link-banca-7", "label": "Smart Barueri em ação", "url": "https://portal.barueri.sp.gov.br/Noticia/16-04-2026-smart-barueri-em-acao-tecnologia-ja-garante-respostas-rapidas-e-reforca-a-seguranca-no-municipio", "type": "portal" },
+      { "id": "link-banca-8", "label": "Videomonitoramento e semáforos inteligentes", "url": "https://portal.barueri.sp.gov.br/Noticia/25022022-videomonitoramento-e-semaforos-inteligentes-garantem-fluidez-e-seguranca", "type": "portal" },
+      { "id": "link-banca-9", "label": "Barueri Sem Papel – Cities for Families", "url": "https://www.citiesforfamilies.org/the-paperless-barueri-program/", "type": "other" },
+      { "id": "link-banca-10", "label": "Projeto de Barueri é destaque no Prêmio InovaCidade 2026", "url": "https://www.correiodamanha.com.br/nacional/sao-paulo/grande-sao-paulo/2026/06/293854-projeto-de-barueri-e-destaque-no-premio-inovacidade-2026.html", "type": "other" }
+    ],
+    "awards": [
+      { "id": "award-banca-1", "name": "Prêmio InovaCidade 2026", "organization": "Instituto Smart City Business America", "year": "2026", "description": "Projeto Conexão Gratuita (Wi-Fi + Internet Social Residencial): 9º lugar entre 47 projetos", "link": "https://www.correiodamanha.com.br/nacional/sao-paulo/grande-sao-paulo/2026/06/293854-projeto-de-barueri-e-destaque-no-premio-inovacidade-2026.html" },
+      { "id": "award-banca-2", "name": "Prêmio Transformação Digital 2025", "organization": "Prêmio Transformação Digital", "year": "2025", "description": "Categoria Destaque Nacional – projeto Barueri Cidade Inteligente e Sustentável", "link": "" },
+      { "id": "award-banca-3", "name": "Ranking Connected Smart Cities 2025", "organization": "Connected Smart Cities", "year": "2025", "description": "4º lugar no CSC Sudeste e 7º no Connect Smart Cities", "link": "" },
+      { "id": "award-banca-4", "name": "Boa prática Cities for Families", "organization": "Cities for Families", "year": "2025", "description": "Barueri Sem Papel reconhecido como boa prática internacional", "link": "https://www.citiesforfamilies.org/the-paperless-barueri-program/" },
+      { "id": "award-banca-5", "name": "Prêmio Brasil Digital 2024", "organization": "Prêmio Brasil Digital", "year": "2024", "description": "Categoria Referência Nacional", "link": "" },
+      { "id": "award-banca-6", "name": "Prêmio GFHS 2023", "organization": "Global Forum on Human Settlements", "year": "2023", "description": "Iniciativa Global de Inovação Urbana – projeto Inovação Barueri (Dubai, 2023)", "link": "" },
+      { "id": "award-banca-7", "name": "Prêmio InovaCidade 2023", "organization": "Smart Cities Business", "year": "2023", "description": "Plataforma de treinamento EAD – 1º curso no Metaverso", "link": "" },
+      { "id": "award-banca-8", "name": "Prêmio A3P 2022", "organization": "Ministério do Meio Ambiente", "year": "2022", "description": "Categoria Inovação na Gestão Pública – projeto Barueri Sem Papel", "link": "" }
+    ]
+  }
+}
