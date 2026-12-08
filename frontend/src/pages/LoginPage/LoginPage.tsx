@@ -69,7 +69,7 @@ function LoginPage() {
     }
 
     navigate(getDefaultRouteForUser(user), { replace: true });
-  }, [isAuthenticated, location.state, navigate, user]);
+  }, [isAuthenticated, navigate, user]);
 
   function updateField<Field extends FormField>(
     field: Field,

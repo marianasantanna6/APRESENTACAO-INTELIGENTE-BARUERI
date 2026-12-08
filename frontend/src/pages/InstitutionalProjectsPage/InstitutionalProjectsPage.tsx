@@ -16,7 +16,7 @@ import type { ProjectFiltersState } from "../../components/InstitutionalProjects
 import { useAuth } from "../../context/AuthContext";
 import { useNavigate } from "react-router-dom";
 import { usePermissions } from "../../hooks/usePermissions";
-import { projectService } from "../../services/projectService";
+import { projectService } from "../../services";
 import type { InstitutionalProject, ProjectSummary } from "../../types/project";
 import { ROUTE_PATHS } from "../../router/paths";
 import { ROLE_LABELS } from "../../types/user";

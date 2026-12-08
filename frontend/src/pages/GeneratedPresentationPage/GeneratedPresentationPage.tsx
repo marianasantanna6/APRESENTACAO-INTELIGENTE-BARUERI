@@ -371,7 +371,6 @@ function FeedbackToast({ message }: ToastState) {
 function InstitutionalHeader({
   presentation: p,
   onBack,
-  onToast,
   onOpenPresenterMode,
   onDownloadPptx,
   onExportPdf,
@@ -384,7 +383,6 @@ function InstitutionalHeader({
   presentation: InstitutionalPresentation;
   onBack: () => void;
   backLabel?: string;
-  onToast: (msg: string) => void;
   onOpenPresenterMode: () => void;
   onDownloadPptx?: () => void;
   onExportPdf?: () => void;
@@ -828,7 +826,6 @@ export default function GeneratedPresentationPage() {
             presentation={institutionalPresentation}
             onBack={() => navigate(returnTo ?? presentationsRoute)}
             backLabel={returnTo === ROUTE_PATHS.teams ? "Voltar à análise" : undefined}
-            onToast={(msg) => setToast({ message: msg })}
             onApprove={canReviewProject ? handleApproveProject : undefined}
             onReject={canReviewProject ? handleRejectProject : undefined}
             onOpenPresenterMode={() => {

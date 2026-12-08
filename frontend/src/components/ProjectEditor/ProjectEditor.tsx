@@ -315,7 +315,6 @@ export function ProjectEditor({ initial, onClose, onSaved }: Props) {
             <LinksSection
               links={ed.draft.officialLinks}
               onAddLink={ed.addLink}
-              onUpdateLink={ed.updateLink}
               onRemoveLink={ed.removeLink}
             />
 

@@ -17,7 +17,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { useAdminConsole } from "../../context/AdminConsoleContext";
 import { authFetch } from "../../lib/apiClient";
-import { projectService } from "../../services/projectService";
+import { projectService } from "../../services";
 import type { ProjectSummary } from "../../types/project";
 import { ROUTE_PATHS } from "../../router/paths";
 import { roleInTeam, setActiveTeamId } from "../../lib/activeTeam";
@@ -162,7 +162,7 @@ export default function TeamDetailPage() {
         <ProjectsTab teamId={teamId} onlyMine={!isManager} />
       )}
       {activeTab === "membros" && (
-        <MembersTab teamId={teamId} team={team} employees={employees} />
+        <MembersTab teamId={teamId} employees={employees} />
       )}
     </div>
   );
@@ -279,11 +279,9 @@ type EmployeeEntry = { id: string; name: string; email: string };
 
 function MembersTab({
   teamId,
-  team,
   employees,
 }: {
   teamId: string;
-  team: { id: string; name: string; sectorId: string };
   employees: EmployeeEntry[];
 }) {
   const [roles, setRoles] = useState<RoleEntry[]>([]);

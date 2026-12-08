@@ -1,4 +1,4 @@
-import { INSTITUTIONAL_EMAIL_DOMAIN } from "../constants/accessLevels";
+import { INSTITUTIONAL_EMAIL_DOMAIN } from "../constants";
 
 export function isInstitutionalEmail(email: string): boolean {
   return email.trim().toLowerCase().endsWith(INSTITUTIONAL_EMAIL_DOMAIN);

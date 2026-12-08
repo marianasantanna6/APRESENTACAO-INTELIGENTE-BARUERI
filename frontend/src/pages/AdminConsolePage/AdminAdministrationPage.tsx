@@ -261,8 +261,6 @@ export default function AdminAdministrationPage() {
   const [hardDeleteError, setHardDeleteError] = useState("");
 
   const isSectorManager = !user?.master_admin && !user?.head_manager && (user?.accessLevel === "admin_level_2" || !!user?.sectorManager);
-  const isTeamManager = !user?.master_admin && !user?.head_manager && !isSectorManager && user?.accessLevel === "admin_level_1";
-
   // Times do filtro do gestor de setor: todos os times dos setores que ele gerencia
   // (o login já traz esses ids), mesmo que também seja gestor ou aprovador de algum deles.
   const timesInMySetor = useMemo(() => {

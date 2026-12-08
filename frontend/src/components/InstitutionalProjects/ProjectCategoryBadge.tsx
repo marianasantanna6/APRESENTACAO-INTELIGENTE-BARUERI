@@ -11,8 +11,10 @@ const COLOR_MAP: Partial<Record<ProjectCategory, { text: string; bg: string }>> 
   "Governo Digital":      { text: "text-[#4338ca]", bg: "bg-[#eef2ff]" },
   "Inteligência Artificial":{ text: "text-[#be185d]", bg: "bg-[#fdf2f8]" },
   "Mobilidade":           { text: "text-[#b45309]", bg: "bg-[#fef3c7]" },
+  "Mobilidade Urbana":    { text: "text-[#b45309]", bg: "bg-[#fef3c7]" },
   "Meio Ambiente":        { text: "text-[#15803d]", bg: "bg-[#f0fdf4]" },
   "Segurança":            { text: "text-[#991b1b]", bg: "bg-[#fef2f2]" },
+  "Segurança Pública":    { text: "text-[#991b1b]", bg: "bg-[#fef2f2]" },
   "Infraestrutura":       { text: "text-[#374151]", bg: "bg-[#f3f4f6]" },
   "Social":               { text: "text-[#9d174d]", bg: "bg-[#fdf2f8]" },
 };

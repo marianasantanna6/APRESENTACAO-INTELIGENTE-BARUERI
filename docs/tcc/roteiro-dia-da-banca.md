@@ -24,7 +24,7 @@ O script abre quatro janelas, cada uma com os seus logs: **Backend**, **IA**, **
 cd C:\APRESENTACAO-INTELIGENTE-BARUERI\backend; npm run start:dev
 ```
 ```powershell
-cd C:\APRESENTACAO-INTELIGENTE-BARUERI; .\IA\.venv\Scripts\python.exe -B -m uvicorn api:app --app-dir IA\src --host 127.0.0.1 --port 8000
+cd C:\APRESENTACAO-INTELIGENTE-BARUERI; .\.venv\Scripts\python.exe -B -m uvicorn api:app --app-dir IA\src --host 127.0.0.1 --port 8000
 ```
 ```powershell
 cd C:\APRESENTACAO-INTELIGENTE-BARUERI\frontend; npm run dev

@@ -15,7 +15,6 @@ import {
   FiAlertCircle,
   FiArrowRight,
   FiAward,
-  FiBookOpen,
   FiEdit2,
   FiFileText,
   FiGlobe,
@@ -782,7 +781,6 @@ function CreatePresentationPage() {
                 <LinksSection
                   links={ed.draft.officialLinks}
                   onAddLink={ed.addLink}
-                  onUpdateLink={ed.updateLink}
                   onRemoveLink={ed.removeLink}
                 />
 

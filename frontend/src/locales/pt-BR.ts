@@ -206,4 +206,13 @@ const ptBR = {
 } as const;
 
 export default ptBR;
-export type I18nTranslations = typeof ptBR;
+
+type WidenTranslationValues<T> = T extends string
+  ? string
+  : T extends readonly unknown[]
+    ? { readonly [K in keyof T]: WidenTranslationValues<T[K]> }
+    : T extends object
+      ? { [K in keyof T]: WidenTranslationValues<T[K]> }
+      : T;
+
+export type I18nTranslations = WidenTranslationValues<typeof ptBR>;

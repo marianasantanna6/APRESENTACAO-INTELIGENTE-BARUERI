@@ -748,7 +748,6 @@ src/types/
 ├── user.ts                 → PlatformUser, UserRole, UserPermission (28 permissões)
 ├── auth.ts                 → AuthSessionUser, MockUser
 ├── integration.ts          → IntegrationSource, IntegrationSourceType
-├── versionHistory.ts       → VersionHistoryEntry (auditoria de mudanças)
 └── admin.ts                → AdminSummary, ActivityLog, OrganizationDirectoryEntry
 ```
 

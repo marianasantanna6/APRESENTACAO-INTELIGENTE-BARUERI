@@ -6,8 +6,8 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { generateId } from "../../utils/slugify";
-import { projectService } from "../../services/projectService";
+import { generateId } from "../../utils";
+import { projectService } from "../../services";
 import type {
   InstitutionalProject,
   OdsGoal,
@@ -162,6 +162,7 @@ export function useProjectEditor(
           awards: draft.awards,
           ods: draft.ods,
           sources: draft.sources,
+          relatedProjectIds: draft.relatedProjectIds,
           updatedBy: userId,
           createdByUserId: userId,
         });
@@ -214,11 +215,6 @@ export function useProjectEditor(
       type: "portal",
     };
     patch({ officialLinks: [...draft.officialLinks, link] });
-  }
-  function updateLink(id: string, changes: Partial<ProjectOfficialLink>) {
-    patch({
-      officialLinks: draft.officialLinks.map((l) => (l.id === id ? { ...l, ...changes } : l)),
-    });
   }
   function removeLink(id: string) {
     patch({ officialLinks: draft.officialLinks.filter((l) => l.id !== id) });
@@ -281,7 +277,7 @@ export function useProjectEditor(
     // Indicadores
     addIndicator, updateIndicator, removeIndicator,
     // Links
-    addLink, updateLink, removeLink,
+    addLink, removeLink,
     // Prêmios
     addAward, updateAward, removeAward,
     // Tags/multi-select

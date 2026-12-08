@@ -42,10 +42,10 @@ Os estados `failed` e `no_results` distinguem falha de consulta de uma busca sem
 
 ### Iniciar localmente
 
-Com Python 3.13 instalado, a partir da raiz do projeto no PowerShell. Não use Python 3.15: várias dependências (por exemplo `zstandard`, `pydantic-core`, `PyYAML`) ainda não têm pacotes para ele, e um venv 3.15 com pacotes copiados de 3.13 falha ao importar `lxml`/`Pillow`.
+Com Python 3.13 instalado, a partir da raiz do projeto no PowerShell. Confirme com `python --version` que o comando aponta para Python 3.13. Não use Python 3.15: várias dependências (por exemplo `zstandard`, `pydantic-core`, `PyYAML`) ainda não têm pacotes para ele, e um venv 3.15 com pacotes copiados de 3.13 falha ao importar `lxml`/`Pillow`.
 
 ```powershell
-py -3.13 -m venv .venv
+python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r IA/src\requirements.txt
 .\.venv\Scripts\python.exe -B -m uvicorn api:app --app-dir IA\src --host 127.0.0.1 --port 8000
 ```

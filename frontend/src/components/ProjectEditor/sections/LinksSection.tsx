@@ -10,7 +10,6 @@ import {
 type Props = {
   links: ProjectOfficialLink[];
   onAddLink: (url: string) => void;
-  onUpdateLink: (id: string, c: Partial<ProjectOfficialLink>) => void;
   onRemoveLink: (id: string) => void;
 };
 
@@ -22,7 +21,7 @@ function extractDomain(url: string): string {
   }
 }
 
-export function LinksSection({ links, onAddLink, onUpdateLink, onRemoveLink }: Props) {
+export function LinksSection({ links, onAddLink, onRemoveLink }: Props) {
   const [urlInput, setUrlInput] = useState("");
 
   function handleAdd() {

@@ -1,6 +1,6 @@
 import type { PropsWithChildren } from "react";
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
-import { canManageEmployees, canViewCrossTeamData, mapAccessLevel } from "../lib/accessControl";
+import { canManageEmployees, mapAccessLevel } from "../lib/accessControl";
 import { authFetch } from "../lib/apiClient";
 import type { ActivityLogEntry, EmployeeDirectoryEntry, NewEmployeePayload, NewSetorPayload, NewTimePayload, SetorEntry, TimeEntry } from "../types/admin";
 import { useAuth } from "./AuthContext";
@@ -30,10 +30,6 @@ type AdminConsoleContextValue = {
 export const AdminConsoleContext = createContext<AdminConsoleContextValue | undefined>(
   undefined,
 );
-
-function createId(prefix: string) {
-  return `${prefix}-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
-}
 
 function isInstitutionalEmail(value: string) {
   return value.trim().toLowerCase().endsWith("@barueri.sp.gov.br");
@@ -127,7 +123,6 @@ export function AdminConsoleProvider({ children }: PropsWithChildren) {
       })
       .catch(() => {});
   }, [user]);
-  const allowCrossTeamData = canViewCrossTeamData(user);
   const allowEmployeeManagement = canManageEmployees(user);
   // O backend não exclui mais usuários: DELETE /management/:id apenas inativa.
   // A exclusão permanente fica desativada para não chamar uma rota inexistente.

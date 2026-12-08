@@ -368,12 +368,6 @@ function AdminConsoleLayoutContent() {
     return <Navigate to={ROUTE_PATHS.teams} replace />;
   }
 
-  const activeHeaderItem =
-    location.pathname === ROUTE_PATHS.myAccount
-    || location.pathname === ROUTE_PATHS.settings
-      ? undefined
-      : "presentations";
-
   useEffect(() => {
     setIsMobileSidebarOpen(false);
   }, [location.pathname]);

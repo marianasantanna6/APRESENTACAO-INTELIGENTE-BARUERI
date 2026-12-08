@@ -7,7 +7,9 @@ import type { AccountStatus } from "../../types/auth";
 type AdminStatusTone =
   | AccountStatus
   | ApiIntegrationStatus
-  | PresentationSummaryStatus;
+  | PresentationSummaryStatus
+  | "presented"
+  | "ready";
 
 type AdminStatusChipProps = {
   label: string;
@@ -18,6 +20,11 @@ const toneMap: Record<
   AdminStatusTone,
   { dot: string; text: string; background: string }
 > = {
+  draft: {
+    dot: "bg-[#949494]",
+    text: "text-[#666666]",
+    background: "bg-[#f6f6f6]",
+  },
   active: {
     dot: "bg-[#1fdf4d]",
     text: "text-[#3f5c46]",
