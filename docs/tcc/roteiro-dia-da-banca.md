@@ -42,20 +42,38 @@ Cada serviço está pronto quando aparece:
 | Frontend | `Local: http://localhost:5173/` |
 | Túnel | `ENDEREÇO PÚBLICO: https://…trycloudflare.com` |
 
+### Abrir as 3 abas (um login em cada)
+
+Para mostrar o membro, o aprovador e o head manager sem sair e entrar de novo, use um endereço para cada um. O navegador guarda o login separado por endereço, e todo `algumacoisa.localhost` abre o mesmo site.
+
+```powershell
+Start-Process chrome "http://membro.localhost:5173", "http://aprovador.localhost:5173", "http://gestor.localhost:5173"
+```
+
+| Aba | Endereço | Login |
+|---|---|---|
+| 1 | `membro.localhost:5173` | Wagner Gusmão (membro) |
+| 2 | `aprovador.localhost:5173` | Débora Batista (aprovadora do time Cidade Inteligente) |
+| 3 | `gestor.localhost:5173` | head manager |
+
+Faça o login uma vez em cada aba; ele dura 48 horas. Depois, clique com o botão direito em cada aba e escolha **Fixar guia**, para deixá-las na ordem. Idioma e alto contraste também ficam separados por aba.
+
+Se o Chrome não abrir com o comando, digite os três endereços em abas novas.
+
 ## 3. Conferir antes de começar
 
 - [ ] Nenhuma janela mostra erro em vermelho.
 - [ ] `http://127.0.0.1:8000/health` mostra `{"status":"ok"}`.
-- [ ] O site abre em `http://localhost:5173` e o login do Wagner funciona.
+- [ ] As 3 abas estão abertas, fixadas e logadas: Wagner, Débora e head manager.
 - [ ] Em **Criar**, o formulário está preenchido, com o aviso verde.
 - [ ] **Teste do celular:** abra "Compartilhar" num projeto aprovado, escaneie o QR com o celular **no 4G (sem Wi-Fi)** e veja se a apresentação abre.
 
 ## 4. Durante a apresentação
 
-1. Use o site pelo `http://localhost:5173`, que é mais rápido. **Não feche a janela do túnel.**
-2. Entre como **Wagner**, clique em **Criar**, revise os campos e clique em **Gerar Apresentação**. Leva de 1 a 2 minutos, e a janela **IA** vai mostrando o andamento.
-3. O projeto fica **pendente**. Para mostrar a aprovação, saia e entre como **Débora Batista**, a aprovadora do time Cidade Inteligente.
-4. Com o projeto aprovado, clique em **Compartilhar**. O link e o QR code já usam o endereço público. Peça para a banca escanear.
+1. Use o site pelas 3 abas locais, que são mais rápidas que o endereço público. **Não feche a janela do túnel.**
+2. Na aba 1 (**Wagner**), clique em **Criar**, revise os campos e clique em **Gerar Apresentação**. Leva de 1 a 2 minutos, e a janela **IA** vai mostrando o andamento.
+3. O projeto fica **pendente**. Para mostrar a aprovação, vá para a aba 2 (**Débora Batista**), abra o projeto pela página do time e clique em **Aprovar**. A página continua no projeto, que já mostra **Baixar PPTX**, **Exportar PDF** e **Compartilhar**.
+4. Clique em **Compartilhar**. O link e o QR code já usam o endereço público. Peça para a banca escanear.
 
 ## 5. Se algo der errado
 
