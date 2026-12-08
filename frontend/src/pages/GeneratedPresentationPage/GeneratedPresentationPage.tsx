@@ -705,7 +705,7 @@ export default function GeneratedPresentationPage() {
       if (institutionalPresentation) {
         setInstitutionalPresentation({ ...institutionalPresentation, status: "active" });
       }
-      if (returnTo) setTimeout(() => navigate(returnTo), 1200);
+      // Fica na página: aprovado, o projeto já mostra Baixar PPTX, Exportar PDF e Compartilhar.
     } catch {
       setToast({ message: "Erro ao aprovar o projeto. Tente novamente." });
     }
