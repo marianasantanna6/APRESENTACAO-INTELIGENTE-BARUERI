@@ -1,14 +1,8 @@
-import {
-  BadGatewayException,
-  ForbiddenException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { BadGatewayException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { ProjectsService } from './projects.service';
 
-/** Status de projeto aprovado/ativo: só ele pode ter link público. */
 const APPROVED_STATUS = 2;
 
 type ShareRow = {
@@ -17,11 +11,6 @@ type ShareRow = {
   views: number;
 };
 
-/**
- * Links públicos de projetos aprovados. Quem tem o link vê os slides e baixa o PDF
- * sem login; o link para de funcionar se for desativado ou se o projeto deixar de
- * estar aprovado.
- */
 @Injectable()
 export class ProjectsSharesService {
   constructor(
@@ -54,7 +43,6 @@ export class ProjectsSharesService {
     return project;
   }
 
-  /** Autor, head-manager, gerente do time ou gestor do setor do time podem desativar o link. */
   private async canManage(
     project: { user: bigint; team: bigint },
     userId: string,
@@ -93,7 +81,6 @@ export class ProjectsSharesService {
     return this.serialize(share, await this.canManage(project, userId));
   }
 
-  /** Devolve o link ativo do projeto ou cria um, se ainda não houver. */
   async create(projectId: string, userId: string) {
     const project = await this.loadProject(projectId, userId);
     if (project.status !== APPROVED_STATUS) {
@@ -112,7 +99,6 @@ export class ProjectsSharesService {
           select: { token: true, created_at: true, views: true },
         });
       } catch {
-        // Duas pessoas gerando ao mesmo tempo: o índice único deixa só um ativo.
         share = await this.activeShare(project.id);
         if (!share) throw new BadGatewayException('Não foi possível gerar o link');
       }
@@ -134,7 +120,6 @@ export class ProjectsSharesService {
     return this.serialize(null, true);
   }
 
-  /** Conteúdo da página pública. Não exige login. */
   async getPublic(token: string) {
     const share = await this.prisma.projects_shares.findUnique({
       where: { token },

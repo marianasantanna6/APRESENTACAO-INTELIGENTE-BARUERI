@@ -433,7 +433,6 @@ export class ProjectsService {
       }
       return { id, pptx, images, pdf };
     } catch (error) {
-      // A pré-visualização é complementar: remove o que subiu e segue só com o PPTX.
       this.logger.warn(
         `Imagens/PDF da apresentação não foram enviados ao Supabase: ${
           error instanceof Error ? error.message : String(error)
@@ -511,7 +510,6 @@ export class ProjectsService {
     return Buffer.from(await response.arrayBuffer());
   }
 
-  /** Imagens dos slides e PDF gravados no JSON da apresentação (para a página pública). */
   async getSlideImages(jsonUrl: string): Promise<{ images: string[]; pdfUrl: string | null }> {
     const json = await this.downloadSlidesJson(jsonUrl);
     const images = Array.isArray(json.imagens_slides)
@@ -580,8 +578,7 @@ export class ProjectsService {
         return htmlTitleMatch[1].trim();
       }
     } catch {
-      // Usa o hostname como alternativa.
-    }
+      }
 
     try {
       return new URL(url).hostname.replace(/^www\./, '');
@@ -625,8 +622,6 @@ export class ProjectsService {
     ];
 
     try {
-      // Todo projeto precisa do JSON: a página de resultado lê dele as imagens dos slides e o PDF,
-      // e a próxima versão o reenvia à IA. Projetos novos (family 0) também.
       const storedJson = await this.uploadToSupabase(
         Buffer.from(JSON.stringify(slidesJson, null, 2), 'utf-8'),
         `${STORAGE_FOLDERS.json}/${stored.id}.json`,
@@ -1094,7 +1089,6 @@ export class ProjectsService {
       );
     }
 
-    // Ninguém aprova o próprio projeto, mesmo que vire aprovador do time depois de criá-lo.
     if (project.user === BigInt(userId)) {
       throw new ForbiddenException(
         'Você não pode aprovar um projeto criado por você',
@@ -1303,10 +1297,6 @@ export class ProjectsService {
       }));
   }
 
-  /**
-   * Monta o filtro de projetos que o usuário pode ver (o mesmo de GET /projects).
-   * Usado também para checar acesso a downloads e links de compartilhamento.
-   */
   private async buildFindWhere(
     filters: {
       id?: string;
@@ -1526,7 +1516,6 @@ export class ProjectsService {
     return where;
   }
 
-  /** true se o usuário enxerga o projeto pelas mesmas regras de GET /projects. */
   async canView(projectId: string, userId: string): Promise<boolean> {
     const where = await this.buildFindWhere({ id: projectId }, userId);
     const project = await this.prisma.projects.findFirst({ where, select: { id: true } });

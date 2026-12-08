@@ -420,8 +420,6 @@ export class UsersRoleService {
         );
       }
 
-      // Gestor de setor gerencia todos os times do setor, não só aqueles em que também é
-      // gestor de time: sem isto, quem estava só em outro time do setor não aparecia.
       if (managedSectorIds.length > 0) {
         const sectorTeams = await this.prisma.teams.findMany({
           where: { sector: { in: managedSectorIds } },
