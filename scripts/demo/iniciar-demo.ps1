@@ -43,9 +43,13 @@ Write-Host "Apresentação Inteligente Barueri - demonstração" -ForegroundColo
 Write-Host "Pasta: $root"
 Write-Host ""
 
-$python = Join-Path $root ".venv\Scripts\python.exe"
-if (-not (Test-Path $python)) {
-  throw "Ambiente da IA não encontrado em $python. Crie-o na raiz do projeto com Python 3.13 e instale IA\src\requirements.txt."
+# Usa o ambiente da IA (IA\.venv) quando ele existe; senão, o da raiz do projeto (.venv).
+$python = @(
+  (Join-Path $root "IA\.venv\Scripts\python.exe"),
+  (Join-Path $root ".venv\Scripts\python.exe")
+) | Where-Object { Test-Path $_ } | Select-Object -First 1
+if (-not $python) {
+  throw "Ambiente da IA não encontrado em IA\.venv nem em .venv. Crie um deles com Python 3.13 e instale IA\src\requirements.txt."
 }
 
 Write-Host "1) Subindo os serviços" -ForegroundColor White
