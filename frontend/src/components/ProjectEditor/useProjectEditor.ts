@@ -21,17 +21,9 @@ import type {
 
 // ─── Tipos exportados ─────────────────────────────────────────────────────────
 
-export type SaveStatus = "idle" | "saving" | "saved" | "error";
+type SaveStatus = "idle" | "saving" | "saved" | "error";
 
-export type EditorErrors = Partial<Record<string, string>>;
-
-export type ProjectEditorState = {
-  draft: InstitutionalProject;
-  saveStatus: SaveStatus;
-  lastSaved: Date | null;
-  isDirty: boolean;
-  errors: EditorErrors;
-};
+type EditorErrors = Partial<Record<string, string>>;
 
 // ─── Draft vazio (para criação) ───────────────────────────────────────────────
 

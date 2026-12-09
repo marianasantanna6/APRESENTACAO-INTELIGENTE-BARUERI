@@ -1,22 +1,5 @@
+import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
-import {
-  AdminAdministrationPage,
-  AdminConsoleLayout,
-  AdminMyAccountPage,
-  AdminProjectsPage,
-  AdminSettingsPage,
-  InstitutionalProjectsPage,
-} from "../pages/AdminConsolePage";
-import CreatePresentationPage from "../pages/CreatePresentationPage";
-import { ForgotPasswordPage } from "../pages/ForgotPasswordPage";
-import GeneratedPresentationPage from "../pages/GeneratedPresentationPage";
-import { HelpPage } from "../pages/HelpPage";
-import LandingPage from "../pages/LandingPage";
-import LoginPage from "../pages/LoginPage";
-import PublicPresentationPage from "../pages/PublicPresentationPage/PublicPresentationPage";
-import { ResetPasswordPage } from "../pages/ResetPasswordPage";
-import TeamDetailPage from "../pages/TeamDetailPage/TeamDetailPage";
-import TeamsPage from "../pages/TeamsPage/TeamsPage";
 import {
   AdminRoute,
   ApproverRoute,
@@ -26,6 +9,29 @@ import {
 } from "./ProtectedRoute";
 import { ROUTE_PATHS } from "./paths";
 
+const AdminAdministrationPage = lazy(() => import("../pages/AdminConsolePage/AdminAdministrationPage"));
+const AdminConsoleLayout = lazy(() => import("../pages/AdminConsolePage/AdminConsoleLayout"));
+const AdminMyAccountPage = lazy(() => import("../pages/AdminConsolePage/AdminMyAccountPage"));
+const AdminProjectsPage = lazy(() => import("../pages/AdminConsolePage/AdminProjectsPage"));
+const AdminSettingsPage = lazy(() => import("../pages/AdminConsolePage/AdminSettingsPage"));
+const InstitutionalProjectsPage = lazy(() => import("../pages/InstitutionalProjectsPage"));
+const CreatePresentationPage = lazy(() => import("../pages/CreatePresentationPage"));
+const GeneratedPresentationPage = lazy(() => import("../pages/GeneratedPresentationPage"));
+const LandingPage = lazy(() => import("../pages/LandingPage"));
+const LoginPage = lazy(() => import("../pages/LoginPage"));
+const PublicPresentationPage = lazy(() => import("../pages/PublicPresentationPage/PublicPresentationPage"));
+const TeamDetailPage = lazy(() => import("../pages/TeamDetailPage/TeamDetailPage"));
+const TeamsPage = lazy(() => import("../pages/TeamsPage/TeamsPage"));
+const ForgotPasswordPage = lazy(async () => ({
+  default: (await import("../pages/ForgotPasswordPage")).ForgotPasswordPage,
+}));
+const ResetPasswordPage = lazy(async () => ({
+  default: (await import("../pages/ResetPasswordPage")).ResetPasswordPage,
+}));
+const HelpPage = lazy(async () => ({
+  default: (await import("../pages/HelpPage")).HelpPage,
+}));
+
 /**
  * Arvore central de navegacao do frontend.
  *
@@ -34,15 +40,20 @@ import { ROUTE_PATHS } from "./paths";
  */
 export function AppRouter() {
   return (
-    <Routes>
-      <Route path={ROUTE_PATHS.home} element={<LandingPage />} />
-      <Route path={ROUTE_PATHS.login} element={<LoginPage />} />
-      <Route path={ROUTE_PATHS.forgotPassword} element={<ForgotPasswordPage />} />
-      <Route path={ROUTE_PATHS.resetPassword} element={<ResetPasswordPage />} />
-      <Route path={ROUTE_PATHS.help} element={<HelpPage />} />
-      <Route path={ROUTE_PATHS.publicPresentation} element={<PublicPresentationPage />} />
-      <Route element={<ProtectedRoute />}>
-        <Route element={<AdminConsoleLayout />}>
+    <Suspense fallback={
+      <div role="status" aria-live="polite" className="flex min-h-screen items-center justify-center bg-white text-[#4b5563]">
+        Carregando página...
+      </div>
+    }>
+      <Routes>
+        <Route path={ROUTE_PATHS.home} element={<LandingPage />} />
+        <Route path={ROUTE_PATHS.login} element={<LoginPage />} />
+        <Route path={ROUTE_PATHS.forgotPassword} element={<ForgotPasswordPage />} />
+        <Route path={ROUTE_PATHS.resetPassword} element={<ResetPasswordPage />} />
+        <Route path={ROUTE_PATHS.help} element={<HelpPage />} />
+        <Route path={ROUTE_PATHS.publicPresentation} element={<PublicPresentationPage />} />
+        <Route element={<ProtectedRoute />}>
+          <Route element={<AdminConsoleLayout />}>
           <Route
             path={ROUTE_PATHS.presentations}
             element={<AdminProjectsPage />}
@@ -79,22 +90,23 @@ export function AppRouter() {
               element={<AdminAdministrationPage />}
             />
           </Route>
-        </Route>
-        <Route element={<CreatePresentationRoute />}>
+          </Route>
+          <Route element={<CreatePresentationRoute />}>
+            <Route
+              path={ROUTE_PATHS.createPresentation}
+              element={<CreatePresentationPage />}
+            />
+          </Route>
           <Route
-            path={ROUTE_PATHS.createPresentation}
-            element={<CreatePresentationPage />}
+            path={ROUTE_PATHS.generatedPresentation}
+            element={<GeneratedPresentationPage />}
           />
         </Route>
-        <Route
-          path={ROUTE_PATHS.generatedPresentation}
-          element={<GeneratedPresentationPage />}
-        />
-      </Route>
-      <Route element={<ApproverRoute />}>
-        <Route path={ROUTE_PATHS.teams} element={<TeamsPage />} />
-      </Route>
-      <Route path="*" element={<Navigate to={ROUTE_PATHS.home} replace />} />
-    </Routes>
+        <Route element={<ApproverRoute />}>
+          <Route path={ROUTE_PATHS.teams} element={<TeamsPage />} />
+        </Route>
+        <Route path="*" element={<Navigate to={ROUTE_PATHS.home} replace />} />
+      </Routes>
+    </Suspense>
   );
 }

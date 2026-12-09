@@ -3,7 +3,6 @@ python-dotenv
 langchain-core
 langchain-google-genai
 psycopg[binary]
-pgvector
 google-genai
 python-pptx
 pypdfium2
